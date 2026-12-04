@@ -44,7 +44,12 @@ jobs:
 
       - name: 提交最新 JSON 與 Excel 至儲存庫
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
-          git add docs/
-          git diff --quiet && git diff --staged --quiet || (git commit -m "自動更新台股篩選結果" && git push)
+          if [ -d "docs" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@https://github.com"
+            git add docs/
+            git diff --staged --quiet || git commit -m "chore: update stock data"
+            git push
+          else
+            echo "docs/ 資料夾不存在（今日可能無交易資料），跳過提交。"
+          fi
