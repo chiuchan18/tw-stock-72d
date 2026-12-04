@@ -1,0 +1,50 @@
+name: 台股 72 日高低自動更新
+
+on:
+  schedule:
+    # 台灣時間週一至週五 14:35 執行 (UTC 06:35)
+    - cron: '35 6 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      target_date:
+        description: '指定基準日 (格式 YYYY-MM-DD，留空則自動抓今日)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 檢出專案程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python 環境
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 快取 72 日歷史股價 CSV（加速執行）
+        uses: actions/cache@v4
+        with:
+          path: stock_cache
+          key: stock-cache-${{ github.run_id }}
+          restore-keys: |
+            stock-cache-
+
+      - name: 安裝相依套件
+        run: pip install -r requirements.txt
+
+      - name: 執行篩選腳本
+        env:
+          TARGET_DATE: ${{ github.event.inputs.target_date }}
+        run: python update_data.py
+
+      - name: 提交最新 JSON 與 Excel 至儲存庫
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add docs/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "自動更新台股篩選結果" && git push)
