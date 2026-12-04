@@ -296,7 +296,7 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
         return pd.DataFrame(), cache_hits, web_downloads
 return pd.concat(selected_dfs, ignore_index=True), cache_hits, web_downloads
 def filter_72d_stocks(all_df: pd.DataFrame, base_date_str: str) -> tuple[pd.DataFrame, pd.DataFrame]:
-base_day_df = all_df[all_df["日期"] == base_date_str].copy()
+    base_day_df = all_df[all_df["日期"] == base_date_str].copy()
 if base_day_df.empty:
 print(f"基準日 {base_date_str} 無交易資料（可能為國定假日或尚未收盤），跳過更新。")
 sys.exit(0)
