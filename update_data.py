@@ -292,7 +292,7 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
 
     sorted_dates = sorted(all_days_map.keys(), reverse=True)[:REQUIRED_TRADING_DAYS]
     selected_dfs = [all_days_map[d] for d in sorted_dates]
-        if not selected_dfs:
+    if not selected_dfs:
         return pd.DataFrame(), cache_hits, web_downloads
     return pd.concat(selected_dfs, ignore_index=True), cache_hits, web_downloads
 
