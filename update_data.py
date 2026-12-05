@@ -8,25 +8,24 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 import pandas as pd
+import yfinance as yf
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-warnings.filterwarnings("ignore", category=UserWarning, module="openpyxl")
+warnings.filterwarnings("ignore")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(BASE_DIR, "stock_cache")
 OUTPUT_DIR = os.path.join(BASE_DIR, "docs")
 
-FINMIND_URL = "https://finmindtrade.com"
-FINMIND_TOKEN = os.environ.get("FINMIND_TOKEN", "").strip()
-
 RESULT_LOW_SHEET = "篩選結果_72日最低"
 RESULT_HIGH_SHEET = "篩選結果_72日最高"
 REQUIRED_TRADING_DAYS = 72
-MAX_LOOKBACK_DAYS = 140
 
-SESSION = requests.Session()
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+}
 
 
 def get_taiwan_now() -> datetime:
@@ -63,138 +62,121 @@ def is_common_stock(code: str) -> bool:
     return True
 
 
-def fetch_stock_info_map() -> dict[str, dict]:
-    """從 FinMind 取得台股代號、中文名稱與市場別 (上市/上櫃) 對照表"""
-    params = {"dataset": "TaiwanStockInfo"}
-    if FINMIND_TOKEN:
-        params["token"] = FINMIND_TOKEN
-
-    resp = SESSION.get(FINMIND_URL, params=params, timeout=20)
-    data = resp.json()
-    if data.get("msg") != "success":
-        raise RuntimeError(f"FinMind 取得基本資料失敗：{data.get('msg')}")
-
-    info_map = {}
-    for item in data.get("data", []):
-        code = str(item.get("stock_id", "")).strip()
-        if not is_common_stock(code):
-            continue
-        raw_type = item.get("type", "")
-        if raw_type == "twse":
-            market = "上市"
-        elif raw_type == "tpex":
-            market = "上櫃"
-        else:
-            continue
-
-        info_map[code] = {
-            "name": str(item.get("stock_name", "")).strip(),
-            "market": market,
-        }
-    return info_map
-
-
-def fetch_finmind_daily(dt: datetime, info_map: dict[str, dict]) -> tuple[pd.DataFrame, bool]:
-    """取得單日全市場股價（優先讀取快取 CSV）"""
-    date_str = dt.strftime("%Y-%m-%d")
-    cache_path = os.path.join(CACHE_DIR, f"fm_{date_str}.csv")
-
-    if os.path.exists(cache_path):
+def fetch_stock_list() -> list[dict]:
+    """從證交所/櫃買中心 OpenAPI 取得上市與上櫃普通股清單（若連線受限則自動啟用備援清單）"""
+    stocks = []
+    sources = [
+        ("https://twse.com.tw", "上市", ".TW"),
+        ("https://tpex.org.tw", "上櫃", ".TWO"),
+    ]
+    for url, market, suffix in sources:
         try:
-            df_cached = pd.read_csv(cache_path, dtype={"股號": str})
-            if not df_cached.empty:
-                return df_cached, True
-        except Exception:
-            pass
+            resp = requests.get(url, headers=HEADERS, timeout=15)
+            if resp.status_code == 200 and resp.text.strip().startswith("["):
+                for item in resp.json():
+                    code = str(item.get("Code") or item.get("SecuritiesCompanyCode") or "").strip()
+                    name = str(item.get("Name") or item.get("CompanyName") or "").strip()
+                    if is_common_stock(code) and name:
+                        stocks.append({
+                            "code": code,
+                            "name": name,
+                            "market": market,
+                            "ticker": f"{code}{suffix}"
+                        })
+        except Exception as e:
+            print(f"[{market}清單提示] {e}")
 
-    params = {
-        "dataset": "TaiwanStockPrice",
-        "start_date": date_str,
-    }
-    if FINMIND_TOKEN:
-        params["token"] = FINMIND_TOKEN
-
-    try:
-        resp = SESSION.get(FINMIND_URL, params=params, timeout=20)
-        res_json = resp.json()
-    except Exception as e:
-        print(f"  [FinMind 連線異常] {date_str}: {e}")
-        return pd.DataFrame(), False
-
-    if res_json.get("msg") != "success":
-        return pd.DataFrame(), False
-
-    rows = res_json.get("data", [])
-    if not rows:
-        return pd.DataFrame(), False
-
-    records = []
-    for r in rows:
-        # 僅保留查詢當天的資料
-        if r.get("date") != date_str:
-            continue
-        code = str(r.get("stock_id", "")).strip()
-        if code not in info_map:
-            continue
-
-        open_p = float(r.get("open", 0))
-        high_p = float(r.get("max", 0))
-        low_p = float(r.get("min", 0))
-        close_p = float(r.get("close", 0))
-        vol = int(r.get("Trading_Volume", 0))
-
-        if close_p <= 0 or open_p <= 0:
-            continue
-
-        records.append({
-            "日期": date_str,
-            "市場別": info_map[code]["market"],
-            "股號": code,
-            "股名": info_map[code]["name"],
-            "開盤價": open_p,
-            "最高價": high_p,
-            "最低價": low_p,
-            "收盤價": close_p,
-            "成交量": vol,
-        })
-
-    day_df = pd.DataFrame(records)
-    if not day_df.empty:
-        day_df.to_csv(cache_path, index=False, encoding="utf-8-sig")
-
-    time.sleep(0.15)  # 禮貌性間隔避免觸發頻率限制
-    return day_df, False
+    # 備援：若 OpenAPI 暫時無法連線，改從 GitHub 開源台股清單獲取完整代號與股名
+    if not stocks:
+        print("改用開源台股基本資料清單...")
+        backup_url = "https://githubusercontent.com"
+        resp = requests.get(backup_url, timeout=15)
+        for code, info in resp.json().items():
+            if is_common_stock(code):
+                mkt = info.get("market", "")
+                if mkt in ("上市", "twse"):
+                    stocks.append({"code": code, "name": info.get("name", code), "market": "上市", "ticker": f"{code}.TW"})
+                elif mkt in ("上櫃", "tpex"):
+                    stocks.append({"code": code, "name": info.get("name", code), "market": "上櫃", "ticker": f"{code}.TWO"})
+    return stocks
 
 
 def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
-    os.makedirs(CACHE_DIR, exist_ok=True)
-    print("正在下載台股上市/上櫃基本資料對照表...")
-    info_map = fetch_stock_info_map()
-    print(f"已載入 {len(info_map)} 檔普通股基本資料。")
+    """使用 Yahoo 財經批次下載近 130 天歷史股價並截取滿 72 個交易日"""
+    stocks = fetch_stock_list()
+    print(f"成功取得 {len(stocks)} 檔上市/上櫃普通股清單，開始透過 Yahoo 財經下載歷史股價...")
 
-    selected_dfs = []
-    cache_hits, web_downloads = 0, 0
-    cur = base_dt
-    checked_days = 0
+    if not stocks:
+        return pd.DataFrame(), 0, 0
 
-    while len(selected_dfs) < REQUIRED_TRADING_DAYS and checked_days < MAX_LOOKBACK_DAYS:
-        checked_days += 1
-        if cur.weekday() < 5:
-            day_df, is_cached = fetch_finmind_daily(cur, info_map)
-            if not day_df.empty:
-                selected_dfs.append(day_df)
-                if is_cached:
-                    cache_hits += 1
-                else:
-                    web_downloads += 1
-                if len(selected_dfs) % 15 == 0:
-                    print(f"  進度：{len(selected_dfs)} / {REQUIRED_TRADING_DAYS} 天...")
-        cur -= timedelta(days=1)
+    ticker_map = {s["ticker"]: s for s in stocks}
+    tickers = list(ticker_map.keys())
 
-    print(f"收集完成：共 {len(selected_dfs)} 個交易日（快取 {cache_hits} 天 / 下載 {web_downloads} 天）")
-    if not selected_dfs:
-        return pd.DataFrame(), cache_hits, web_downloads
-    return pd.concat(selected_dfs, ignore_index=True), cache_hits, web_downloads
+    start_dt = base_dt - timedelta(days=140)
+    end_dt = base_dt + timedelta(days=1)
+    start_str = start_dt.strftime("%Y-%m-%d")
+    end_str = end_dt.strftime("%Y-%m-%d")
+
+    records = []
+    batch_size = 200  # 分批下載避免單次請求過大
+    for i in range(0, len(tickers), batch_size):
+        batch = tickers[i : i + batch_size]
+        print(f"  下載進度：{min(i + batch_size, len(tickers))} / {len(tickers)} 檔...")
+        try:
+            df_batch = yf.download(
+                batch,
+                start=start_str,
+                end=end_str,
+                group_by="ticker",
+                auto_adjust=False,
+                progress=False,
+                threads=True,
+            )
+            if df_batch.empty:
+                continue
+
+            for t in batch:
+                if t not in df_batch.columns.get_level_values(0):
+                    continue
+                sub = df_batch[t].dropna(subset=["Close", "Open", "High", "Low"])
+                if sub.empty:
+                    continue
+
+                info = ticker_map[t]
+                for dt_idx, row in sub.iterrows():
+                    d_str = dt_idx.strftime("%Y-%m-%d")
+                    c_val = float(row["Close"])
+                    o_val = float(row["Open"])
+                    if c_val <= 0 or o_val <= 0:
+                        continue
+                    records.append({
+                        "日期": d_str,
+                        "市場別": info["market"],
+                        "股號": info["code"],
+                        "股名": info["name"],
+                        "開盤價": round(o_val, 2),
+                        "最高價": round(float(row["High"]), 2),
+                        "最低價": round(float(row["Low"]), 2),
+                        "收盤價": round(c_val, 2),
+                        "成交量": int(row["Volume"]) if pd.notna(row["Volume"]) else 0,
+                    })
+        except Exception as e:
+            print(f"  [批次下載提示] {e}")
+        time.sleep(0.5)
+
+    if not records:
+        return pd.DataFrame(), 0, 0
+
+    full_df = pd.DataFrame(records)
+    # 僅保留 <= 基準日 的最近 72 個交易日
+    base_str = base_dt.strftime("%Y-%m-%d")
+    full_df = full_df[full_df["日期"] <= base_str]
+    all_dates = sorted(full_df["日期"].unique(), reverse=True)[:REQUIRED_TRADING_DAYS]
+    selected_df = full_df[full_df["日期"].isin(all_dates)].copy()
+
+    print(f"整理完成：共截取 {len(all_dates)} 個交易日，總計 {len(selected_df)} 筆日線資料。")
+    return selected_df, 0, len(all_dates)
+
 
 
 def filter_72d_stocks(all_df: pd.DataFrame, base_date_str: str) -> tuple[pd.DataFrame, pd.DataFrame]:
