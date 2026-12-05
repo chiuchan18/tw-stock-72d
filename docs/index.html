@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>台股 72 日高低篩選器</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; }
   </style>
@@ -57,12 +58,9 @@
           <input id="target-date-input" type="date" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
         </div>
         <div>
-          <div class="flex justify-between items-center mb-1">
-            <label class="block text-xs font-bold text-gray-700">2. GitHub Token（僅本次使用）</label>
-            <button onclick="clearTokenInput()" class="text-[11px] text-red-500 underline">清除輸入</button>
-          </div>
-          <input id="gh-token-input" type="password" autocomplete="off" placeholder="輸入具備此 Repository Actions 寫入權限的 Token" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
-          <p class="text-[11px] text-gray-500 mt-1">Token 不會儲存在 localStorage；請勿在共用或不可信任的裝置輸入。建議使用僅限此 Repository 的 Fine-grained PAT，並授予 Actions: Read and write。</p>
+          <label class="block text-xs font-bold text-gray-700 mb-2">2. 安全驗證</label>
+          <div class="cf-turnstile" data-sitekey="REPLACE_WITH_TURNSTILE_SITE_KEY" data-action="trigger_update" data-theme="light"></div>
+          <p class="text-[11px] text-gray-500 mt-1">請完成 Cloudflare 安全驗證即可啟動雲端更新，不需要輸入 GitHub Token。</p>
         </div>
         <div id="fetch-status" class="hidden text-xs p-3 rounded-lg bg-blue-50 text-blue-800 font-medium whitespace-pre-line"></div>
       </div>
@@ -77,8 +75,7 @@
 'use strict';
 const GITHUB_OWNER = 'chiuchan18';
 const GITHUB_REPO = 'tw-stock-72d';
-const WORKFLOW_FILE = 'update_stocks.yml';
-const API_BASE = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}`;
+const WORKER_API_BASE = 'https://REPLACE-WITH-YOUR-WORKER.workers.dev';
 let appData = { low_stocks: [], high_stocks: [], excel_file: '' };
 let currentTab = 'low';
 
@@ -132,18 +129,17 @@ async function loadSpecificDate(dateKey) {
   }
 }
 function openFetchModal() {
-  document.getElementById('gh-token-input').value = '';
   document.getElementById('target-date-input').value = localDateString();
   document.getElementById('fetch-status').classList.add('hidden');
   document.getElementById('fetch-modal').classList.remove('hidden');
   document.getElementById('fetch-modal').classList.add('flex');
+  if (window.turnstile) window.turnstile.reset();
 }
 function closeFetchModal() {
   document.getElementById('fetch-modal').classList.add('hidden');
   document.getElementById('fetch-modal').classList.remove('flex');
-  document.getElementById('gh-token-input').value = '';
+  if (window.turnstile) window.turnstile.reset();
 }
-function clearTokenInput() { document.getElementById('gh-token-input').value = ''; }
 function showFetchStatus(message, kind = 'info') {
   const box = document.getElementById('fetch-status');
   box.classList.remove('hidden');
@@ -155,48 +151,61 @@ function showFetchStatus(message, kind = 'info') {
   box.className = styles[kind] || styles.info;
   box.textContent = message;
 }
-async function waitForWorkflowRun(token, startedAt) {
-  const url = `${API_BASE}/actions/workflows/${WORKFLOW_FILE}/runs?branch=main&event=workflow_dispatch&per_page=10`;
+async function apiRequest(path, options = {}) {
+  if (!WORKER_API_BASE || WORKER_API_BASE.includes('REPLACE-WITH-YOUR-WORKER')) {
+    throw new Error('尚未設定 Cloudflare Worker 網址，請先完成後端部署。');
+  }
+  const response = await fetch(`${WORKER_API_BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `雲端服務回應 HTTP ${response.status}`);
+  return data;
+}
+async function waitForWorkflowRun(startedAt, runId) {
   for (let attempt = 0; attempt < 90; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5000));
-    const res = await fetch(url, {
-      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
-    });
-    if (!res.ok) throw new Error(`查詢雲端任務失敗（HTTP ${res.status}）`);
-    const data = await res.json();
-    const run = (data.workflow_runs || []).find(r => new Date(r.created_at).getTime() >= startedAt - 15000);
-    if (run && run.status === 'completed') {
-      if (run.conclusion !== 'success') throw new Error(`GitHub Actions 執行結果：${run.conclusion || '未知'}。請至 GitHub Actions 查看錯誤紀錄。`);
+    const runQuery = runId ? `&run_id=${encodeURIComponent(runId)}` : '';
+    const data = await apiRequest(`/api/status?since=${encodeURIComponent(startedAt)}${runQuery}`, { method: 'GET' });
+    if (data.status === 'completed') {
+      if (data.conclusion !== 'success') {
+        const link = data.run_url ? `
+執行紀錄：${data.run_url}` : '';
+        throw new Error(`GitHub Actions 執行結果：${data.conclusion || '未知'}。${link}`);
+      }
       return true;
     }
     showFetchStatus(`雲端正在處理資料，請稍候...（已等待 ${(attempt + 1) * 5} 秒）`);
   }
-  throw new Error('等待雲端任務逾時。請至 GitHub Actions 確認執行狀態。');
+  throw new Error('等待雲端任務逾時。請稍後到 GitHub Actions 確認執行狀態。');
 }
 async function triggerCloudUpdate() {
   const targetDate = document.getElementById('target-date-input').value;
-  const token = document.getElementById('gh-token-input').value.trim();
   const btn = document.getElementById('trigger-btn');
   if (!targetDate) { alert('請選擇要查詢的日期！'); return; }
-  if (!token) { alert('請輸入 GitHub Token！'); return; }
+  if (!window.turnstile) {
+    showFetchStatus('安全驗證元件尚未載入，請重新整理網頁後再試。', 'error');
+    return;
+  }
+  const turnstileToken = window.turnstile.getResponse();
+  if (!turnstileToken) {
+    showFetchStatus('請先完成 Cloudflare 安全驗證。', 'error');
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = '發送指令中...';
-  const startedAt = Date.now();
-  showFetchStatus('正在連線至 GitHub 啟動雲端更新...');
+  showFetchStatus('正在透過安全雲端服務啟動更新...');
   try {
-    const dispatchUrl = `${API_BASE}/actions/workflows/${WORKFLOW_FILE}/dispatches`;
-    const resp = await fetch(dispatchUrl, {
+    const accepted = await apiRequest('/api/trigger', {
       method: 'POST',
-      headers: { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },
-      body: JSON.stringify({ ref: 'main', inputs: { target_date: targetDate } })
+      body: JSON.stringify({ target_date: targetDate, turnstile_token: turnstileToken })
     });
-    if (resp.status !== 204) {
-      const errData = await resp.json().catch(() => ({}));
-      throw new Error(errData.message || `GitHub API 回應 HTTP ${resp.status}`);
-    }
     btn.textContent = '等待雲端更新...';
     showFetchStatus('雲端任務已啟動，正在等待 Python 完成下載、篩選及報表更新...');
-    await waitForWorkflowRun(token, startedAt);
+    await waitForWorkflowRun(accepted.started_at, accepted.workflow_run_id);
     showFetchStatus('雲端更新完成！正在重新載入網站資料...', 'success');
     await loadHistoryList();
     const hist = await fetchJson(`./history.json?t=${Date.now()}`);
@@ -205,11 +214,11 @@ async function triggerCloudUpdate() {
     else await loadSpecificDate('latest');
     setTimeout(() => closeFetchModal(), 1200);
   } catch (err) {
-    showFetchStatus(`啟動或更新失敗：${err.message}\n請確認 Token 權限、Workflow 檔名及 GitHub Actions 執行紀錄。`, 'error');
+    showFetchStatus(`啟動或更新失敗：${err.message}`, 'error');
   } finally {
     btn.disabled = false;
     btn.textContent = '開始雲端抓取';
-    document.getElementById('gh-token-input').value = '';
+    if (window.turnstile) window.turnstile.reset();
   }
 }
 async function shareOrDownloadExcel() {
@@ -286,4 +295,5 @@ initApp();
 </script>
 </body>
 </html>
+
 
