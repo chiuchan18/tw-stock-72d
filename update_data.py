@@ -332,66 +332,79 @@ def build_styled_sheet(ws, result_df, title_text, cond_desc, empty_msg, base_dat
     col_widths = {1: 13, 2: 9, 3: 9, 4: 13, 5: 10, 6: 10, 7: 10, 8: 10, 9: 13}
     for col_idx, width in col_widths.items():
         ws.column_dimensions[get_column_letter(col_idx)].width = width
-
-for col_idx, width in col_widths.items():
+    col_widths = {1: 13, 2: 9, 3: 9, 4: 13, 5: 10, 6: 10, 7: 10, 8: 10, 9: 13}
+    for col_idx, width in col_widths.items():
         ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+
 def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str: str, cache_hits: int, web_downloads: int):
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-excel_filename = f"篩選結果_{base_date_str}.xlsx"
-excel_path = os.path.join(OUTPUT_DIR, excel_filename)
-wb = openpyxl.Workbook()
-ws_low = wb.active
-ws_low.title = RESULT_LOW_SHEET
-build_styled_sheet(
-ws=ws_low, result_df=low_df,
-title_text=f"台股「72日收盤新低 + 最低價=收盤價」篩選結果（{base_date_str}）",
-cond_desc="條件：基準日收盤價 = 近72個交易日最低收盤價，且當日最低價 = 收盤價｜範圍：上市/上櫃普通股",
-empty_msg="該基準日無符合「72日收盤新低 且 最低價=收盤價」之個股。",
-base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="B91C1C"
-)
-ws_high = wb.create_sheet(title=RESULT_HIGH_SHEET)
-build_styled_sheet(
-ws=ws_high, result_df=high_df,
-title_text=f"台股「72日收盤新高 + 最高價=收盤價」篩選結果（{base_date_str}）",
-cond_desc="條件：基準日收盤價 = 近72個交易日最高收盤價，且當日最高價 = 收盤價｜範圍：上市/上櫃普通股",
-empty_msg="該基準日無符合「72日收盤新高 且 最高價=收盤價」之個股。",
-base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="15803D"
-)
-wb.save(excel_path)
-def df_to_records(df: pd.DataFrame) -> list[dict]:
-items = []
-for _, r in df.iterrows():
-items.append({
-"market": r["市場別"],
-"code": str(r["股號"]),
-"name": r["股名"],
-"open": round(float(r["開盤價"]), 2),
-"high": round(float(r["最高價"]), 2),
-"low": round(float(r["最低價"]), 2),
-"close": round(float(r["收盤價"]), 2),
-"lots": int(round(int(r["成交量"]) / 1000.0)),
-})
-return items
-payload = {
-"base_date": base_date_str,
-"updated_at": get_taiwan_now().strftime("%Y-%m-%d %H:%M:%S"),
-"excel_file": excel_filename,
-"low_stocks": df_to_records(low_df),
-"high_stocks": df_to_records(high_df),
-}
-json_path = os.path.join(OUTPUT_DIR, "latest.json")
-with open(json_path, "w", encoding="utf-8") as f:
-json.dump(payload, f, ensure_ascii=False, indent=2)
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    excel_filename = f"篩選結果_{base_date_str}.xlsx"
+    excel_path = os.path.join(OUTPUT_DIR, excel_filename)
+
+    wb = openpyxl.Workbook()
+    ws_low = wb.active
+    ws_low.title = RESULT_LOW_SHEET
+    build_styled_sheet(
+        ws=ws_low, result_df=low_df,
+        title_text=f"台股「72日收盤新低 + 最低價=收盤價」篩選結果（{base_date_str}）",
+        cond_desc="條件：基準日收盤價 = 近72個交易日最低收盤價，且當日最低價 = 收盤價｜範圍：上市/上櫃普通股",
+        empty_msg="該基準日無符合「72日收盤新低 且 最低價=收盤價」之個股。",
+        base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="B91C1C"
+    )
+
+    ws_high = wb.create_sheet(title=RESULT_HIGH_SHEET)
+    build_styled_sheet(
+        ws=ws_high, result_df=high_df,
+        title_text=f"台股「72日收盤新高 + 最高價=收盤價」篩選結果（{base_date_str}）",
+        cond_desc="條件：基準日收盤價 = 近72個交易日最高收盤價，且當日最高價 = 收盤價｜範圍：上市/上櫃普通股",
+        empty_msg="該基準日無符合「72日收盤新高 且 最高價=收盤價」之個股。",
+        base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="15803D"
+    )
+    wb.save(excel_path)
+
+    def df_to_records(df: pd.DataFrame) -> list[dict]:
+        items = []
+        for _, r in df.iterrows():
+            items.append({
+                "market": r["市場別"],
+                "code": str(r["股號"]),
+                "name": r["股名"],
+                "open": round(float(r["開盤價"]), 2),
+                "high": round(float(r["最高價"]), 2),
+                "low": round(float(r["最低價"]), 2),
+                "close": round(float(r["收盤價"]), 2),
+                "lots": int(round(int(r["成交量"]) / 1000.0)),
+            })
+        return items
+
+    payload = {
+        "base_date": base_date_str,
+        "updated_at": get_taiwan_now().strftime("%Y-%m-%d %H:%M:%S"),
+        "excel_file": excel_filename,
+        "low_stocks": df_to_records(low_df),
+        "high_stocks": df_to_records(high_df),
+    }
+
+    json_path = os.path.join(OUTPUT_DIR, "latest.json")
+    with open(json_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+
+
 def main():
-base_dt = resolve_target_date()
-base_date_str = base_dt.strftime("%Y-%m-%d")
-print(f"開始執行台股 72 日篩選 (FinMind API)，基準日：{base_date_str}")
-all_df, cache_hits, web_downloads = collect_72_trading_days(base_dt)
-if all_df.empty:
-print("錯誤：未能取得交易資料，請檢查 Token 或日期是否為交易日。")
-sys.exit(1)
-low_df, high_df = filter_72d_stocks(all_df, base_date_str)
-export_web_assets(low_df, high_df, base_date_str, cache_hits, web_downloads)
-print(f"更新完成！72日最低：{len(low_df)} 檔 / 72日最高：{len(high_df)} 檔")
-if name == "main":
-main()
+    base_dt = resolve_target_date()
+    base_date_str = base_dt.strftime("%Y-%m-%d")
+    print(f"開始執行台股 72 日篩選 (FinMind API)，基準日：{base_date_str}")
+
+    all_df, cache_hits, web_downloads = collect_72_trading_days(base_dt)
+    if all_df.empty:
+        print("錯誤：未能取得交易資料，請檢查 Token 或日期是否為交易日。")
+        sys.exit(1)
+
+    low_df, high_df = filter_72d_stocks(all_df, base_date_str)
+    export_web_assets(low_df, high_df, base_date_str, cache_hits, web_downloads)
+    print(f"更新完成！72日最低：{len(low_df)} 檔 / 72日最高：{len(high_df)} 檔")
+
+
+if __name__ == "__main__":
+    main()
