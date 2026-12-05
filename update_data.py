@@ -338,25 +338,25 @@ def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str
         "high_stocks": df_to_records(high_df),
     }
 
-    json_path = os.path.join(OUTPUT_DIR, "latest.json")
-    with open(json_path, "w", encoding="utf-8") as f:
+    # 1. 儲存該日期的獨立 JSON 檔案 (例如 2026-12-04.json)
+    date_json_path = os.path.join(OUTPUT_DIR, f"{base_date_str}.json")
+    with open(date_json_path, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
+    # 2. 更新 history.json（掃描 docs 目錄下所有 YYYY-MM-DD.json 並由新到舊排序）
+    history_dates = []
+    for fname in os.listdir(OUTPUT_DIR):
+        if len(fname) == 15 and fname.endswith(".json") and fname[:4].isdigit():
+            history_dates.append(fname[:10])
+    history_dates = sorted(list(set(history_dates)), reverse=True)
 
-def main():
-    base_dt = resolve_target_date()
-    base_date_str = base_dt.strftime("%Y-%m-%d")
-    print(f"開始執行台股 72 日篩選 (FinMind API)，基準日：{base_date_str}")
+    history_path = os.path.join(OUTPUT_DIR, "history.json")
+    with open(history_path, "w", encoding="utf-8") as f:
+        json.dump({"dates": history_dates}, f, ensure_ascii=False, indent=2)
 
-    all_df, cache_hits, web_downloads = collect_72_trading_days(base_dt)
-    if all_df.empty:
-        print("錯誤：未能取得交易資料，請檢查 Token 或日期是否為交易日。")
-        sys.exit(1)
+    # 3. 僅當執行的是最新日期時，才覆蓋 latest.json
+    if not history_dates or base_date_str == history_dates[0]:
+        latest_path = os.path.join(OUTPUT_DIR, "latest.json")
+        with open(latest_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
 
-    low_df, high_df = filter_72d_stocks(all_df, base_date_str)
-    export_web_assets(low_df, high_df, base_date_str, cache_hits, web_downloads)
-    print(f"更新完成！72日最低：{len(low_df)} 檔 / 72日最高：{len(high_df)} 檔")
-
-
-if __name__ == "__main__":
-    main()
