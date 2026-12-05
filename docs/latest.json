@@ -1,0 +1,469 @@
+{
+  "base_date": "2026-12-04",
+  "updated_at": "2026-12-05 19:52:40",
+  "excel_file": "篩選結果_2026-12-04.xlsx",
+  "low_stocks": [
+    {
+      "market": "上市",
+      "code": "1438",
+      "name": "三地開發",
+      "open": 20.35,
+      "high": 20.35,
+      "low": 20.05,
+      "close": 20.05,
+      "lots": 8
+    },
+    {
+      "market": "上市",
+      "code": "1453",
+      "name": "大將",
+      "open": 9.94,
+      "high": 10.05,
+      "low": 9.86,
+      "close": 9.86,
+      "lots": 20
+    },
+    {
+      "market": "上市",
+      "code": "1463",
+      "name": "強盛新",
+      "open": 16.75,
+      "high": 16.75,
+      "low": 16.65,
+      "close": 16.65,
+      "lots": 6
+    },
+    {
+      "market": "上市",
+      "code": "1736",
+      "name": "喬山",
+      "open": 102.5,
+      "high": 102.5,
+      "low": 100.5,
+      "close": 100.5,
+      "lots": 201
+    },
+    {
+      "market": "上市",
+      "code": "1907",
+      "name": "永豐餘",
+      "open": 24.85,
+      "high": 24.95,
+      "low": 24.75,
+      "close": 24.75,
+      "lots": 392
+    },
+    {
+      "market": "上市",
+      "code": "1909",
+      "name": "榮成",
+      "open": 8.17,
+      "high": 8.24,
+      "low": 8.03,
+      "close": 8.03,
+      "lots": 1947
+    },
+    {
+      "market": "上市",
+      "code": "2102",
+      "name": "泰豐",
+      "open": 13.7,
+      "high": 13.75,
+      "low": 13.6,
+      "close": 13.6,
+      "lots": 130
+    },
+    {
+      "market": "上市",
+      "code": "2211",
+      "name": "長榮鋼",
+      "open": 77.1,
+      "high": 77.1,
+      "low": 74.3,
+      "close": 74.3,
+      "lots": 1708
+    },
+    {
+      "market": "上市",
+      "code": "2633",
+      "name": "台灣高鐵",
+      "open": 25.3,
+      "high": 25.3,
+      "low": 24.9,
+      "close": 24.9,
+      "lots": 5312
+    },
+    {
+      "market": "上市",
+      "code": "2891",
+      "name": "中信金",
+      "open": 65.3,
+      "high": 65.4,
+      "low": 63.6,
+      "close": 63.6,
+      "lots": 44744
+    },
+    {
+      "market": "上市",
+      "code": "4942",
+      "name": "嘉彰",
+      "open": 26.8,
+      "high": 26.8,
+      "low": 26.5,
+      "close": 26.5,
+      "lots": 61
+    },
+    {
+      "market": "上市",
+      "code": "6869",
+      "name": "雲豹能源",
+      "open": 54.5,
+      "high": 54.8,
+      "low": 51.2,
+      "close": 51.2,
+      "lots": 453
+    },
+    {
+      "market": "上市",
+      "code": "9907",
+      "name": "統一實",
+      "open": 13.05,
+      "high": 13.1,
+      "low": 12.95,
+      "close": 12.95,
+      "lots": 1367
+    },
+    {
+      "market": "上櫃",
+      "code": "3064",
+      "name": "泰偉",
+      "open": 12.5,
+      "high": 12.5,
+      "low": 12.5,
+      "close": 12.5,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "3067",
+      "name": "全域",
+      "open": 15.95,
+      "high": 15.95,
+      "low": 15.95,
+      "close": 15.95,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "3073",
+      "name": "天方能源",
+      "open": 15.65,
+      "high": 15.65,
+      "low": 15.0,
+      "close": 15.0,
+      "lots": 93
+    },
+    {
+      "market": "上櫃",
+      "code": "4406",
+      "name": "新昕纖",
+      "open": 9.8,
+      "high": 9.8,
+      "low": 9.4,
+      "close": 9.4,
+      "lots": 2
+    },
+    {
+      "market": "上櫃",
+      "code": "4529",
+      "name": "淳紳",
+      "open": 2.98,
+      "high": 2.98,
+      "low": 2.81,
+      "close": 2.81,
+      "lots": 32
+    },
+    {
+      "market": "上櫃",
+      "code": "4767",
+      "name": "誠泰科技",
+      "open": 27.6,
+      "high": 27.7,
+      "low": 27.15,
+      "close": 27.15,
+      "lots": 10
+    },
+    {
+      "market": "上櫃",
+      "code": "4804",
+      "name": "大略-KY",
+      "open": 3.27,
+      "high": 3.27,
+      "low": 3.27,
+      "close": 3.27,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "4933",
+      "name": "友輝",
+      "open": 34.4,
+      "high": 35.0,
+      "low": 32.8,
+      "close": 32.8,
+      "lots": 256
+    },
+    {
+      "market": "上櫃",
+      "code": "5213",
+      "name": "亞昕",
+      "open": 17.3,
+      "high": 17.35,
+      "low": 17.15,
+      "close": 17.15,
+      "lots": 181
+    },
+    {
+      "market": "上櫃",
+      "code": "5321",
+      "name": "美而快",
+      "open": 42.45,
+      "high": 42.9,
+      "low": 40.0,
+      "close": 40.0,
+      "lots": 128
+    },
+    {
+      "market": "上櫃",
+      "code": "5514",
+      "name": "三豐",
+      "open": 12.5,
+      "high": 12.5,
+      "low": 12.5,
+      "close": 12.5,
+      "lots": 7
+    },
+    {
+      "market": "上櫃",
+      "code": "6762",
+      "name": "達亞",
+      "open": 131.5,
+      "high": 131.5,
+      "low": 131.5,
+      "close": 131.5,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "6804",
+      "name": "明係",
+      "open": 14.2,
+      "high": 14.2,
+      "low": 13.7,
+      "close": 13.7,
+      "lots": 4
+    },
+    {
+      "market": "上櫃",
+      "code": "6895",
+      "name": "宏碩系統",
+      "open": 95.3,
+      "high": 95.3,
+      "low": 90.2,
+      "close": 90.2,
+      "lots": 28
+    },
+    {
+      "market": "上櫃",
+      "code": "7718",
+      "name": "友鋮",
+      "open": 43.5,
+      "high": 43.5,
+      "low": 43.0,
+      "close": 43.0,
+      "lots": 23
+    },
+    {
+      "market": "上櫃",
+      "code": "8066",
+      "name": "來思達",
+      "open": 13.0,
+      "high": 13.15,
+      "low": 12.65,
+      "close": 12.65,
+      "lots": 7
+    },
+    {
+      "market": "上櫃",
+      "code": "8084",
+      "name": "巨虹",
+      "open": 5.54,
+      "high": 5.54,
+      "low": 5.54,
+      "close": 5.54,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "8291",
+      "name": "尚茂",
+      "open": 39.35,
+      "high": 39.35,
+      "low": 38.5,
+      "close": 38.5,
+      "lots": 10
+    },
+    {
+      "market": "上櫃",
+      "code": "8921",
+      "name": "沈氏",
+      "open": 13.7,
+      "high": 14.3,
+      "low": 13.55,
+      "close": 13.55,
+      "lots": 12
+    },
+    {
+      "market": "上櫃",
+      "code": "8933",
+      "name": "愛地雅",
+      "open": 3.39,
+      "high": 3.4,
+      "low": 3.39,
+      "close": 3.39,
+      "lots": 46
+    }
+  ],
+  "high_stocks": [
+    {
+      "market": "上市",
+      "code": "3029",
+      "name": "零壹",
+      "open": 150.0,
+      "high": 151.5,
+      "low": 146.0,
+      "close": 151.5,
+      "lots": 14937
+    },
+    {
+      "market": "上市",
+      "code": "3164",
+      "name": "景岳",
+      "open": 16.85,
+      "high": 17.15,
+      "low": 16.85,
+      "close": 17.15,
+      "lots": 5
+    },
+    {
+      "market": "上市",
+      "code": "6416",
+      "name": "瑞祺電通",
+      "open": 133.0,
+      "high": 134.0,
+      "low": 132.0,
+      "close": 134.0,
+      "lots": 4101
+    },
+    {
+      "market": "上市",
+      "code": "6614",
+      "name": "資拓宏宇",
+      "open": 58.7,
+      "high": 60.2,
+      "low": 58.0,
+      "close": 60.2,
+      "lots": 4394
+    },
+    {
+      "market": "上市",
+      "code": "7765",
+      "name": "中華資安",
+      "open": 405.5,
+      "high": 405.5,
+      "low": 392.0,
+      "close": 405.5,
+      "lots": 3904
+    },
+    {
+      "market": "上市",
+      "code": "8466",
+      "name": "美吉吉-KY",
+      "open": 19.35,
+      "high": 19.35,
+      "low": 19.35,
+      "close": 19.35,
+      "lots": 133
+    },
+    {
+      "market": "上櫃",
+      "code": "4804",
+      "name": "大略-KY",
+      "open": 3.27,
+      "high": 3.27,
+      "low": 3.27,
+      "close": 3.27,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "5490",
+      "name": "同亨",
+      "open": 29.95,
+      "high": 32.55,
+      "low": 29.9,
+      "close": 32.55,
+      "lots": 11048
+    },
+    {
+      "market": "上櫃",
+      "code": "5523",
+      "name": "豐謙",
+      "open": 30.35,
+      "high": 30.7,
+      "low": 30.35,
+      "close": 30.7,
+      "lots": 15
+    },
+    {
+      "market": "上櫃",
+      "code": "6212",
+      "name": "理銘",
+      "open": 37.45,
+      "high": 37.45,
+      "low": 37.45,
+      "close": 37.45,
+      "lots": 0
+    },
+    {
+      "market": "上櫃",
+      "code": "6590",
+      "name": "普鴻",
+      "open": 106.0,
+      "high": 106.0,
+      "low": 106.0,
+      "close": 106.0,
+      "lots": 281
+    },
+    {
+      "market": "上櫃",
+      "code": "6690",
+      "name": "安碁資訊",
+      "open": 280.5,
+      "high": 280.5,
+      "low": 280.5,
+      "close": 280.5,
+      "lots": 460
+    },
+    {
+      "market": "上櫃",
+      "code": "7767",
+      "name": "仁大資訊",
+      "open": 73.1,
+      "high": 74.8,
+      "low": 72.1,
+      "close": 74.8,
+      "lots": 4069
+    }
+  ]
+}
