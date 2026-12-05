@@ -334,7 +334,7 @@ def build_styled_sheet(ws, result_df, title_text, cond_desc, empty_msg, base_dat
         ws.column_dimensions[get_column_letter(col_idx)].width = width
 
 for col_idx, width in col_widths.items():
-ws.column_dimensions[get_column_letter(col_idx)].width = width
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
 def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str: str, cache_hits: int, web_downloads: int):
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 excel_filename = f"篩選結果_{base_date_str}.xlsx"
