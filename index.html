@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>台股 72 日高低篩選器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-900 pb-12">
+  <header class="bg-slate-900 text-white px-4 pt-5 pb-3.5 shadow-md sticky top-0 z-20">
+    <div class="max-w-xl mx-auto flex justify-between items-center">
+      <div>
+        <h1 class="text-lg font-bold tracking-wide">台股 72 日高低篩選</h1>
+        <p id="meta-info" class="text-xs text-slate-300 mt-0.5">資料載入中...</p>
+      </div>
+      <button id="share-btn" onclick="shareOrDownloadExcel()" class="bg-green-600 hover:bg-green-500 active:bg-green-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow">分享 / 下載 Excel</button>
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-3 mt-3.5">
+    <div class="bg-white p-2.5 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-2 flex-1">
+        <label for="date-select" class="text-xs font-bold text-gray-600 whitespace-nowrap">基準日：</label>
+        <select id="date-select" onchange="loadSpecificDate(this.value)" class="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm font-semibold rounded-lg px-2.5 py-1.5">
+          <option value="latest">載入中...</option>
+        </select>
+      </div>
+      <button onclick="openFetchModal()" class="bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold px-3 py-2 rounded-lg whitespace-nowrap shadow-sm">+ 查新日期</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 bg-gray-200 p-1 rounded-xl">
+      <button id="tab-low" onclick="switchTab('low')" class="py-2.5 rounded-lg font-bold text-sm bg-red-700 text-white shadow">72日新低 (<span id="count-low">0</span>)</button>
+      <button id="tab-high" onclick="switchTab('high')" class="py-2.5 rounded-lg font-bold text-sm text-gray-700">72日新高 (<span id="count-high">0</span>)</button>
+    </div>
+
+    <div class="mt-3">
+      <input id="search-input" type="text" oninput="renderList()" placeholder="輸入股號或股名快速過濾..." class="w-full px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm" />
+    </div>
+    <p id="cond-banner" class="text-xs text-gray-500 mt-2.5 px-1">條件：收盤價 = 近72日最低收盤價，且當日最低價 = 收盤價</p>
+    <div id="stock-list" class="mt-3 space-y-2.5"></div>
+  </main>
+
+  <div id="fetch-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center px-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="font-bold text-base text-gray-900">雲端抓取指定日期資料</h3>
+        <button onclick="closeFetchModal()" class="text-gray-400 text-xl font-bold">&times;</button>
+      </div>
+      <div class="mt-4 space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">1. 選擇要查詢的交易日</label>
+          <input id="target-date-input" type="date" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-2">2. 安全驗證</label>
+          <div class="cf-turnstile" data-sitekey="REPLACE_WITH_TURNSTILE_SITE_KEY" data-action="trigger_update" data-theme="light"></div>
+          <p class="text-[11px] text-gray-500 mt-1">請完成 Cloudflare 安全驗證即可啟動雲端更新，不需要輸入 GitHub Token。</p>
+        </div>
+        <div id="fetch-status" class="hidden text-xs p-3 rounded-lg bg-blue-50 text-blue-800 font-medium whitespace-pre-line"></div>
+      </div>
+      <div class="mt-5 flex gap-2">
+        <button onclick="closeFetchModal()" class="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700">取消</button>
+        <button id="trigger-btn" onclick="triggerCloudUpdate()" class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow">開始雲端抓取</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+'use strict';
+const GITHUB_OWNER = 'chiuchan18';
+const GITHUB_REPO = 'tw-stock-72d';
+const WORKER_API_BASE = 'https://REPLACE-WITH-YOUR-WORKER.workers.dev';
+let appData = { low_stocks: [], high_stocks: [], excel_file: '' };
+let currentTab = 'low';
+
+function localDateString() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+async function fetchJson(url) {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`讀取失敗（HTTP ${res.status}）`);
+  return res.json();
+}
+async function initApp() {
+  await loadHistoryList();
+  await loadSpecificDate('latest');
+}
+async function loadHistoryList() {
+  const select = document.getElementById('date-select');
+  try {
+    const hist = await fetchJson(`./history.json?t=${Date.now()}`);
+    const dates = Array.isArray(hist.dates) ? hist.dates : [];
+    select.innerHTML = dates.length
+      ? dates.map((d, i) => `<option value="${escapeHTML(d)}">${escapeHTML(d)}${i === 0 ? ' (最新)' : ''}</option>`).join('')
+      : '<option value="latest">最新資料</option>';
+  } catch (err) {
+    select.innerHTML = '<option value="latest">最新資料</option>';
+  }
+}
+async function loadSpecificDate(dateKey) {
+  const fileName = dateKey === 'latest' ? 'latest.json' : `${dateKey}.json`;
+  const container = document.getElementById('stock-list');
+  try {
+    const data = await fetchJson(`./${fileName}?t=${Date.now()}`);
+    appData = data;
+    const updated = String(data.updated_at || '');
+    document.getElementById('meta-info').textContent = `基準日：${data.base_date || '--'} ｜ 更新：${updated.slice(5, 16) || '--'}`;
+    document.getElementById('count-low').textContent = Array.isArray(data.low_stocks) ? data.low_stocks.length : 0;
+    document.getElementById('count-high').textContent = Array.isArray(data.high_stocks) ? data.high_stocks.length : 0;
+    const select = document.getElementById('date-select');
+    if ([...select.options].some(o => o.value === data.base_date)) select.value = data.base_date;
+    renderList();
+  } catch (err) {
+    container.innerHTML = '<div class="bg-white p-6 rounded-xl text-center text-sm text-red-600">尚無該日資料，請點選「+ 查新日期」進行抓取。</div>';
+    document.getElementById('meta-info').textContent = '資料載入失敗';
+  }
+}
+function openFetchModal() {
+  document.getElementById('target-date-input').value = localDateString();
+  document.getElementById('fetch-status').classList.add('hidden');
+  document.getElementById('fetch-modal').classList.remove('hidden');
+  document.getElementById('fetch-modal').classList.add('flex');
+  if (window.turnstile) window.turnstile.reset();
+}
+function closeFetchModal() {
+  document.getElementById('fetch-modal').classList.add('hidden');
+  document.getElementById('fetch-modal').classList.remove('flex');
+  if (window.turnstile) window.turnstile.reset();
+}
+function showFetchStatus(message, kind = 'info') {
+  const box = document.getElementById('fetch-status');
+  box.classList.remove('hidden');
+  const styles = {
+    info: 'text-xs p-3 rounded-lg bg-blue-50 text-blue-800 font-medium whitespace-pre-line',
+    success: 'text-xs p-3 rounded-lg bg-green-50 text-green-800 font-medium whitespace-pre-line',
+    error: 'text-xs p-3 rounded-lg bg-red-50 text-red-700 font-medium whitespace-pre-line'
+  };
+  box.className = styles[kind] || styles.info;
+  box.textContent = message;
+}
+async function apiRequest(path, options = {}) {
+  if (!WORKER_API_BASE || WORKER_API_BASE.includes('REPLACE-WITH-YOUR-WORKER')) {
+    throw new Error('尚未設定 Cloudflare Worker 網址，請先完成後端部署。');
+  }
+  const response = await fetch(`${WORKER_API_BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `雲端服務回應 HTTP ${response.status}`);
+  return data;
+}
+async function waitForWorkflowRun(startedAt, runId) {
+  for (let attempt = 0; attempt < 90; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    const runQuery = runId ? `&run_id=${encodeURIComponent(runId)}` : '';
+    const data = await apiRequest(`/api/status?since=${encodeURIComponent(startedAt)}${runQuery}`, { method: 'GET' });
+    if (data.status === 'completed') {
+      if (data.conclusion !== 'success') {
+        const link = data.run_url ? `
+執行紀錄：${data.run_url}` : '';
+        throw new Error(`GitHub Actions 執行結果：${data.conclusion || '未知'}。${link}`);
+      }
+      return true;
+    }
+    showFetchStatus(`雲端正在處理資料，請稍候...（已等待 ${(attempt + 1) * 5} 秒）`);
+  }
+  throw new Error('等待雲端任務逾時。請稍後到 GitHub Actions 確認執行狀態。');
+}
+async function triggerCloudUpdate() {
+  const targetDate = document.getElementById('target-date-input').value;
+  const btn = document.getElementById('trigger-btn');
+  if (!targetDate) { alert('請選擇要查詢的日期！'); return; }
+  if (!window.turnstile) {
+    showFetchStatus('安全驗證元件尚未載入，請重新整理網頁後再試。', 'error');
+    return;
+  }
+  const turnstileToken = window.turnstile.getResponse();
+  if (!turnstileToken) {
+    showFetchStatus('請先完成 Cloudflare 安全驗證。', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '發送指令中...';
+  showFetchStatus('正在透過安全雲端服務啟動更新...');
+  try {
+    const accepted = await apiRequest('/api/trigger', {
+      method: 'POST',
+      body: JSON.stringify({ target_date: targetDate, turnstile_token: turnstileToken })
+    });
+    btn.textContent = '等待雲端更新...';
+    showFetchStatus('雲端任務已啟動，正在等待 Python 完成下載、篩選及報表更新...');
+    await waitForWorkflowRun(accepted.started_at, accepted.workflow_run_id);
+    showFetchStatus('雲端更新完成！正在重新載入網站資料...', 'success');
+    await loadHistoryList();
+    const hist = await fetchJson(`./history.json?t=${Date.now()}`);
+    const dates = (hist.dates || []).filter(d => d <= targetDate).sort().reverse();
+    if (dates.length) await loadSpecificDate(dates[0]);
+    else await loadSpecificDate('latest');
+    setTimeout(() => closeFetchModal(), 1200);
+  } catch (err) {
+    showFetchStatus(`啟動或更新失敗：${err.message}`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '開始雲端抓取';
+    if (window.turnstile) window.turnstile.reset();
+  }
+}
+async function shareOrDownloadExcel() {
+  if (!appData.excel_file) { alert('尚未載入報表資料。'); return; }
+  const btn = document.getElementById('share-btn');
+  const originalText = btn.textContent;
+  btn.textContent = '準備中...';
+  btn.disabled = true;
+  try {
+    const response = await fetch(`./${encodeURI(appData.excel_file)}?t=${Date.now()}`);
+    if (!response.ok) throw new Error(`Excel 讀取失敗（HTTP ${response.status}）`);
+    const blob = await response.blob();
+    const file = new File([blob], appData.excel_file, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: `台股72日篩選結果 (${appData.base_date})`, text: `台股 72 日高低篩選報表（基準日：${appData.base_date}）` });
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = appData.excel_file;
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+  } catch (err) {
+    alert(`Excel 下載失敗：${err.message}`);
+  } finally {
+    btn.textContent = originalText;
+    btn.disabled = false;
+  }
+}
+function switchTab(tab) {
+  currentTab = tab;
+  const low = document.getElementById('tab-low');
+  const high = document.getElementById('tab-high');
+  const banner = document.getElementById('cond-banner');
+  if (tab === 'low') {
+    low.className = 'py-2.5 rounded-lg font-bold text-sm bg-red-700 text-white shadow';
+    high.className = 'py-2.5 rounded-lg font-bold text-sm text-gray-700';
+    banner.textContent = '條件：收盤價 = 近72日最低收盤價，且當日最低價 = 收盤價';
+  } else {
+    high.className = 'py-2.5 rounded-lg font-bold text-sm bg-green-700 text-white shadow';
+    low.className = 'py-2.5 rounded-lg font-bold text-sm text-gray-700';
+    banner.textContent = '條件：收盤價 = 近72日最高收盤價，且當日最高價 = 收盤價';
+  }
+  renderList();
+}
+function renderList() {
+  const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+  const rawList = currentTab === 'low' ? (appData.low_stocks || []) : (appData.high_stocks || []);
+  const filtered = rawList.filter(s => String(s.code || '').toLowerCase().includes(keyword) || String(s.name || '').toLowerCase().includes(keyword));
+  const container = document.getElementById('stock-list');
+  if (!filtered.length) {
+    container.innerHTML = '<div class="bg-white p-8 rounded-xl text-center text-sm text-gray-500 shadow-sm">無符合條件之個股</div>';
+    return;
+  }
+  const priceColor = currentTab === 'low' ? 'text-red-700' : 'text-green-700';
+  const badgeColor = currentTab === 'low' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
+  container.innerHTML = filtered.map(s => {
+    const fmt = v => Number(v || 0).toFixed(2);
+    return `<div class="bg-white p-3.5 rounded-xl shadow-sm border border-gray-100">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center gap-2 min-w-0"><span class="text-xs px-2 py-0.5 rounded font-medium ${badgeColor}">${escapeHTML(s.market)}</span><span class="font-bold text-base truncate">${escapeHTML(s.code)} ${escapeHTML(s.name)}</span></div>
+        <div class="text-right shrink-0"><span class="text-xs text-gray-400 mr-1">收盤</span><span class="font-extrabold text-lg ${priceColor}">${fmt(s.close)}</span></div>
+      </div>
+      <div class="grid grid-cols-4 gap-2 mt-2.5 pt-2 border-t border-gray-100 text-xs text-gray-600">
+        <div>開盤 <span class="font-semibold text-gray-900">${fmt(s.open)}</span></div>
+        <div>最高 <span class="font-semibold text-gray-900">${fmt(s.high)}</span></div>
+        <div>最低 <span class="font-semibold text-gray-900">${fmt(s.low)}</span></div>
+        <div class="text-right">量 <span class="font-semibold text-gray-900">${Number(s.lots || 0).toLocaleString()}</span>張</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+initApp();
+</script>
+</body>
+</html>
