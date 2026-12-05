@@ -65,6 +65,10 @@ def fetch_stock_list() -> list[dict]:
             continue
         if info.type != "股票":
             continue
+        name = str(info.name).strip().upper()
+        excluded_words = ("ETF", "ETN", "權證", "認購", "認售", "牛熊證", "受益憑證", "指數股票型", "槓桿", "反向")
+        if any(word in name for word in excluded_words):
+            continue
         if info.market == "上市":
             stocks.append({"code": code, "name": info.name, "market": "上市", "ticker": f"{code}.TW"})
         elif info.market == "上櫃":
@@ -104,13 +108,32 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
                 threads=True,
             )
             if df_batch.empty:
-                continue
+                raise RuntimeError("Yahoo Finance 回傳空資料表，可能是連線、流量限制或服務暫時異常。")
 
-            avail_tickers = set(df_batch.columns.get_level_values(0))
+            if isinstance(df_batch.columns, pd.MultiIndex):
+                level0 = set(df_batch.columns.get_level_values(0))
+                level1 = set(df_batch.columns.get_level_values(1))
+            else:
+                level0 = set()
+                level1 = set()
+
             for t in batch:
-                if t not in avail_tickers:
+                if isinstance(df_batch.columns, pd.MultiIndex):
+                    if t in level0:
+                        sub = df_batch[t].copy()
+                    elif t in level1:
+                        sub = df_batch.xs(t, axis=1, level=1).copy()
+                    else:
+                        continue
+                elif len(batch) == 1:
+                    sub = df_batch.copy()
+                else:
+                    raise RuntimeError("Yahoo Finance 回傳的欄位格式與預期不同，無法辨識股票代號。")
+
+                required_cols = ["Close", "Open", "High", "Low"]
+                if not all(col in sub.columns for col in required_cols):
                     continue
-                sub = df_batch[t].dropna(subset=["Close", "Open", "High", "Low"])
+                sub = sub.dropna(subset=required_cols)
                 if sub.empty:
                     continue
 
@@ -133,7 +156,9 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
                         "成交量": int(row["Volume"]) if pd.notna(row["Volume"]) else 0,
                     })
         except Exception as e:
-            print(f"  [批次下載提示] {e}")
+            raise RuntimeError(
+                f"Yahoo Finance 第 {i // batch_size + 1} 批下載失敗；為避免產生不完整篩選結果，已停止更新。原因：{e}"
+            ) from e
         time.sleep(0.5)
 
     if not records:
@@ -359,4 +384,55 @@ def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str
         latest_path = os.path.join(OUTPUT_DIR, "latest.json")
         with open(latest_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
+
+
+
+def main() -> None:
+    """下載股價、以指定日期之前最近交易日為基準，篩選並輸出網站與 Excel 資料。"""
+    requested_dt = resolve_target_date()
+    requested_str = requested_dt.strftime("%Y-%m-%d")
+    print(f"指定查詢日期：{requested_str}")
+
+    all_df, cache_hits, web_downloads = collect_72_trading_days(requested_dt)
+    if all_df.empty:
+        raise RuntimeError("沒有取得任何股票日線資料；請檢查 Yahoo Finance 連線或稍後重試。")
+
+    # 若指定日期是週末、國定假日，或當日資料尚未發布，採用該日期以前最近一個有資料的交易日。
+    available_dates = sorted(
+        all_df.loc[all_df["日期"] <= requested_str, "日期"].dropna().unique().tolist(),
+        reverse=True,
+    )
+    if not available_dates:
+        raise RuntimeError(f"指定日期 {requested_str} 以前沒有可用的交易日資料。")
+    if len(available_dates) < REQUIRED_TRADING_DAYS:
+        raise RuntimeError(
+            f"目前只取得 {len(available_dates)} 個交易日，未達要求的 {REQUIRED_TRADING_DAYS} 個交易日；"
+            "為避免用不足 72 日的資料產生錯誤結果，本次不輸出報表。"
+        )
+
+    base_date_str = available_dates[0]
+    selected_dates = set(available_dates[:REQUIRED_TRADING_DAYS])
+    selected_df = all_df[all_df["日期"].isin(selected_dates)].copy()
+
+    print(f"實際基準交易日：{base_date_str}")
+    print(f"採用交易日數：{len(selected_dates)}")
+    print(f"日線資料筆數：{len(selected_df)}")
+
+    low_df, high_df = filter_72d_stocks(selected_df, base_date_str)
+    export_web_assets(
+        low_df=low_df,
+        high_df=high_df,
+        base_date_str=base_date_str,
+        cache_hits=cache_hits,
+        web_downloads=web_downloads,
+    )
+
+    print(f"72 日新低符合檔數：{len(low_df)}")
+    print(f"72 日新高符合檔數：{len(high_df)}")
+    print(f"網站資料與 Excel 已輸出至：{OUTPUT_DIR}")
+
+
+if __name__ == "__main__":
+    main()
+
 
