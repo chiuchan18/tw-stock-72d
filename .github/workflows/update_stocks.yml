@@ -2,8 +2,8 @@ name: 台股 72 日高低自動更新
 
 on:
   schedule:
-    # 台灣時間週一至週五 14:35 執行 (UTC 06:35)
-    - cron: '35 6 * * 1-5'
+    # 台灣時間週一至週五  15:30 執行 
+    - cron: '30 7 * * 1-5'
   workflow_dispatch:
     inputs:
       target_date:
@@ -40,6 +40,7 @@ jobs:
       - name: 執行篩選腳本
         env:
           TARGET_DATE: ${{ github.event.inputs.target_date }}
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
         run: python update_data.py
 
       - name: 提交最新 JSON 與 Excel 至儲存庫
