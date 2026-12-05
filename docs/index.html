@@ -59,7 +59,8 @@
         </div>
         <div>
           <label class="block text-xs font-bold text-gray-700 mb-2">2. 安全驗證</label>
-          <div class="cf-turnstile" data-sitekey="0x4AAAAAAGhIoaLzqZVDMB7P" data-action="trigger_update" data-theme="light"></div>
+          <div class="cf-turnstile" data-sitekey="0x4AAAAAAGhIoaLzqZVDMB7P" 
+data-action="trigger_update" data-theme="light"></div>
           <p class="text-[11px] text-gray-500 mt-1">請完成 Cloudflare 安全驗證即可啟動雲端更新，不需要輸入 GitHub Token。</p>
         </div>
         <div id="fetch-status" class="hidden text-xs p-3 rounded-lg bg-blue-50 text-blue-800 font-medium whitespace-pre-line"></div>
@@ -75,7 +76,7 @@
 'use strict';
 const GITHUB_OWNER = 'chiuchan18';
 const GITHUB_REPO = 'tw-stock-72d';
-const WORKER_API_BASE = 'https://REPLACE-WITH-YOUR-WORKER.workers.dev';
+const WORKER_API_BASE = 'https://tw-stock-72d-api.chiuchan18.workers.dev';
 let appData = { low_stocks: [], high_stocks: [], excel_file: '' };
 let currentTab = 'low';
 
@@ -295,5 +296,6 @@ initApp();
 </script>
 </body>
 </html>
+
 
 
