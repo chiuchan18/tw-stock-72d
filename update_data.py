@@ -6,9 +6,9 @@ import time
 import warnings
 from datetime import datetime, timedelta, timezone
 
-import requests
 import pandas as pd
 import yfinance as yf
+import twstock
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
@@ -16,16 +16,11 @@ from openpyxl.utils import get_column_letter
 warnings.filterwarnings("ignore")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CACHE_DIR = os.path.join(BASE_DIR, "stock_cache")
 OUTPUT_DIR = os.path.join(BASE_DIR, "docs")
 
 RESULT_LOW_SHEET = "篩選結果_72日最低"
 RESULT_HIGH_SHEET = "篩選結果_72日最高"
 REQUIRED_TRADING_DAYS = 72
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-}
 
 
 def get_taiwan_now() -> datetime:
@@ -63,48 +58,24 @@ def is_common_stock(code: str) -> bool:
 
 
 def fetch_stock_list() -> list[dict]:
-    """從證交所/櫃買中心 OpenAPI 取得上市與上櫃普通股清單（若連線受限則自動啟用備援清單）"""
+    """直接從 twstock 內建離線資料庫讀取台股上市與上櫃普通股清單（免連網抓清單）"""
     stocks = []
-    sources = [
-        ("https://twse.com.tw", "上市", ".TW"),
-        ("https://tpex.org.tw", "上櫃", ".TWO"),
-    ]
-    for url, market, suffix in sources:
-        try:
-            resp = requests.get(url, headers=HEADERS, timeout=15)
-            if resp.status_code == 200 and resp.text.strip().startswith("["):
-                for item in resp.json():
-                    code = str(item.get("Code") or item.get("SecuritiesCompanyCode") or "").strip()
-                    name = str(item.get("Name") or item.get("CompanyName") or "").strip()
-                    if is_common_stock(code) and name:
-                        stocks.append({
-                            "code": code,
-                            "name": name,
-                            "market": market,
-                            "ticker": f"{code}{suffix}"
-                        })
-        except Exception as e:
-            print(f"[{market}清單提示] {e}")
-
-    # 備援：若 OpenAPI 暫時無法連線，改從 GitHub 開源台股清單獲取完整代號與股名
-    if not stocks:
-        print("改用開源台股基本資料清單...")
-        backup_url = "https://githubusercontent.com"
-        resp = requests.get(backup_url, timeout=15)
-        for code, info in resp.json().items():
-            if is_common_stock(code):
-                mkt = info.get("market", "")
-                if mkt in ("上市", "twse"):
-                    stocks.append({"code": code, "name": info.get("name", code), "market": "上市", "ticker": f"{code}.TW"})
-                elif mkt in ("上櫃", "tpex"):
-                    stocks.append({"code": code, "name": info.get("name", code), "market": "上櫃", "ticker": f"{code}.TWO"})
+    for code, info in twstock.codes.items():
+        if not is_common_stock(code):
+            continue
+        if info.type != "股票":
+            continue
+        if info.market == "上市":
+            stocks.append({"code": code, "name": info.name, "market": "上市", "ticker": f"{code}.TW"})
+        elif info.market == "上櫃":
+            stocks.append({"code": code, "name": info.name, "market": "上櫃", "ticker": f"{code}.TWO"})
     return stocks
 
 
 def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
-    """使用 Yahoo 財經批次下載近 130 天歷史股價並截取滿 72 個交易日"""
+    """使用 Yahoo 財經批次下載近 140 天歷史股價並截取滿 72 個交易日"""
     stocks = fetch_stock_list()
-    print(f"成功取得 {len(stocks)} 檔上市/上櫃普通股清單，開始透過 Yahoo 財經下載歷史股價...")
+    print(f"已載入 {len(stocks)} 檔上市/上櫃普通股清單，開始透過 Yahoo 財經下載歷史股價...")
 
     if not stocks:
         return pd.DataFrame(), 0, 0
@@ -118,7 +89,7 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
     end_str = end_dt.strftime("%Y-%m-%d")
 
     records = []
-    batch_size = 200  # 分批下載避免單次請求過大
+    batch_size = 200
     for i in range(0, len(tickers), batch_size):
         batch = tickers[i : i + batch_size]
         print(f"  下載進度：{min(i + batch_size, len(tickers))} / {len(tickers)} 檔...")
@@ -135,8 +106,9 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
             if df_batch.empty:
                 continue
 
+            avail_tickers = set(df_batch.columns.get_level_values(0))
             for t in batch:
-                if t not in df_batch.columns.get_level_values(0):
+                if t not in avail_tickers:
                     continue
                 sub = df_batch[t].dropna(subset=["Close", "Open", "High", "Low"])
                 if sub.empty:
@@ -168,7 +140,6 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
         return pd.DataFrame(), 0, 0
 
     full_df = pd.DataFrame(records)
-    # 僅保留 <= 基準日 的最近 72 個交易日
     base_str = base_dt.strftime("%Y-%m-%d")
     full_df = full_df[full_df["日期"] <= base_str]
     all_dates = sorted(full_df["日期"].unique(), reverse=True)[:REQUIRED_TRADING_DAYS]
@@ -176,7 +147,6 @@ def collect_72_trading_days(base_dt: datetime) -> tuple[pd.DataFrame, int, int]:
 
     print(f"整理完成：共截取 {len(all_dates)} 個交易日，總計 {len(selected_df)} 筆日線資料。")
     return selected_df, 0, len(all_dates)
-
 
 
 def filter_72d_stocks(all_df: pd.DataFrame, base_date_str: str) -> tuple[pd.DataFrame, pd.DataFrame]:
