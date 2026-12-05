@@ -6,28 +6,43 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>台股 72 日高低篩選器</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://tailwindcss.com"></script>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; }
   </style>
 </head>
-<body class="bg-gray-100 text-gray-900 pb-10">
+<body class="bg-gray-100 text-gray-900 pb-12">
 
-  <!-- 頂部標題與資訊 -->
-  <header class="bg-slate-900 text-white px-4 pt-6 pb-4 shadow-md sticky top-0 z-20">
+  <!-- 頂部標題與分享按鈕 -->
+  <header class="bg-slate-900 text-white px-4 pt-5 pb-3.5 shadow-md sticky top-0 z-20">
     <div class="max-w-xl mx-auto flex justify-between items-center">
       <div>
         <h1 class="text-lg font-bold tracking-wide">台股 72 日高低篩選</h1>
-        <p id="meta-info" class="text-xs text-slate-300 mt-1">資料載入中...</p>
+        <p id="meta-info" class="text-xs text-slate-300 mt-0.5">資料載入中...</p>
       </div>
-      <a id="download-btn" href="#" download
-         class="bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg shadow flex items-center gap-1">
-        <span>下載 Excel</span>
-      </a>
+      <button id="share-btn" onclick="shareOrDownloadExcel()"
+         class="bg-green-600 hover:bg-green-500 active:bg-green-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-lg shadow flex items-center gap-1 transition">
+        <span>分享 / 下載 Excel</span>
+      </button>
     </div>
   </header>
 
-  <main class="max-w-xl mx-auto px-3 mt-4">
+  <main class="max-w-xl mx-auto px-3 mt-3.5">
+    <!-- 日期切換與遠端抓取列 -->
+    <div class="bg-white p-2.5 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between gap-2 mb-3">
+      <div class="flex items-center gap-2 flex-1">
+        <label for="date-select" class="text-xs font-bold text-gray-600 whitespace-nowrap">基準日：</label>
+        <select id="date-select" onchange="loadSpecificDate(this.value)"
+                class="w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-500">
+          <option value="latest">載入中...</option>
+        </select>
+      </div>
+      <button onclick="openFetchModal()"
+              class="bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-white text-xs font-semibold px-3 py-2 rounded-lg whitespace-nowrap shadow-sm">
+        + 查新日期
+      </button>
+    </div>
+
     <!-- 紅綠切換按鈕 -->
     <div class="grid grid-cols-2 gap-2 bg-gray-200 p-1 rounded-xl">
       <button id="tab-low" onclick="switchTab('low')"
@@ -56,13 +71,81 @@
     <div id="stock-list" class="mt-3 space-y-2.5"></div>
   </main>
 
+  <!-- 遠端抓取新日期彈出視窗 -->
+  <div id="fetch-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center px-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-3">
+        <h3 class="font-bold text-base text-gray-900">雲端抓取指定日期資料</h3>
+        <button onclick="closeFetchModal()" class="text-gray-400 hover:text-gray-600 text-xl font-bold">&times;</button>
+      </div>
+
+      <div class="mt-4 space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">1. 選擇要查詢的交易日</label>
+          <input id="target-date-input" type="date"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-xs font-bold text-gray-700">2. GitHub Token（僅存於本機手機）</label>
+            <button onclick="clearSavedToken()" class="text-[11px] text-red-500 underline">清除已存密碼</button>
+          </div>
+          <input id="gh-token-input" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          <p class="text-[11px] text-gray-500 mt-1">首次使用需輸入具備 workflow 權限的 Token，之後會自動記住。</p>
+        </div>
+
+        <div id="fetch-status" class="hidden text-xs p-3 rounded-lg bg-blue-50 text-blue-800 font-medium"></div>
+      </div>
+
+      <div class="mt-5 flex gap-2">
+        <button onclick="closeFetchModal()"
+                class="flex-1 py-2.5 rounded-xl border border-gray-300 text-sm font-semibold text-gray-700">
+          取消
+        </button>
+        <button id="trigger-btn" onclick="triggerCloudUpdate()"
+                class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow">
+          開始雲端抓取
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    let appData = { low_stocks: [], high_stocks: [] };
+    const GITHUB_OWNER = 'chiuchan18';
+    const GITHUB_REPO = 'tw-stock-72d';
+    const WORKFLOW_FILE = 'update_stocks.yml';
+
+    let appData = { low_stocks: [], high_stocks: [], excel_file: '' };
     let currentTab = 'low';
 
-    async function loadData() {
+    async function initApp() {
+      await loadHistoryList();
+      await loadSpecificDate('latest');
+    }
+
+    async function loadHistoryList() {
+      const select = document.getElementById('date-select');
       try {
-        const res = await fetch(`latest.json?t=${Date.now()}`);
+        const res = await fetch(`history.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error('No history');
+        const hist = await res.json();
+        if (hist.dates && hist.dates.length > 0) {
+          select.innerHTML = hist.dates.map((d, idx) =>
+            `<option value="${d}">${d}${idx === 0 ? ' (最新)' : ''}</option>`
+          ).join('');
+        }
+      } catch (e) {
+        select.innerHTML = `<option value="latest">最新資料</option>`;
+      }
+    }
+
+    async function loadSpecificDate(dateKey) {
+      const fileName = dateKey === 'latest' ? 'latest.json' : `${dateKey}.json`;
+      try {
+        const res = await fetch(`${fileName}?t=${Date.now()}`);
+        if (!res.ok) throw new Error('Not found');
         appData = await res.json();
 
         document.getElementById('meta-info').textContent =
@@ -70,74 +153,177 @@
         document.getElementById('count-low').textContent = appData.low_stocks.length;
         document.getElementById('count-high').textContent = appData.high_stocks.length;
 
-        const dlBtn = document.getElementById('download-btn');
-        dlBtn.href = appData.excel_file;
-        dlBtn.setAttribute('download', appData.excel_file);
-
+        const select = document.getElementById('date-select');
+        if ([...select.options].some(o => o.value === appData.base_date)) {
+          select.value = appData.base_date;
+        }
         renderList();
       } catch (err) {
         document.getElementById('stock-list').innerHTML =
-          `<div class="bg-white p-6 rounded-xl text-center text-sm text-red-600">尚無資料，請先至 GitHub Actions 執行一次更新。</div>`;
+          `<div class="bg-white p-6 rounded-xl text-center text-sm text-red-600">尚無該日資料，請點右上角「+ 查新日期」進行抓取。</div>`;
       }
     }
 
-    function switchTab(tab) {
-      currentTab = tab;
-      const btnLow = document.getElementById('tab-low');
-      const btnHigh = document.getElementById('tab-high');
-      const banner = document.getElementById('cond-banner');
-
-      if (tab === 'low') {
-        btnLow.className = 'py-2.5 rounded-lg font-bold text-sm transition bg-red-700 text-white shadow';
-        btnHigh.className = 'py-2.5 rounded-lg font-bold text-sm transition text-gray-700';
-        banner.textContent = '條件：收盤價 = 近72日最低收盤價，且當日最低價 = 收盤價';
-      } else {
-        btnHigh.className = 'py-2.5 rounded-lg font-bold text-sm transition bg-green-700 text-white shadow';
-        btnLow.className = 'py-2.5 rounded-lg font-bold text-sm transition text-gray-700';
-        banner.textContent = '條件：收盤價 = 近72日最高收盤價，且當日最高價 = 收盤價';
-      }
-      renderList();
+    // 彈出視窗控制
+    function openFetchModal() {
+      const savedToken = localStorage.getItem('gh_pat_token') || '';
+      document.getElementById('gh-token-input').value = savedToken;
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('target-date-input').value = today;
+      document.getElementById('fetch-status').classList.add('hidden');
+      document.getElementById('fetch-modal').classList.remove('hidden');
     }
 
-    function renderList() {
-      const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-      const rawList = currentTab === 'low' ? appData.low_stocks : appData.high_stocks;
-      const filtered = rawList.filter(s =>
-        s.code.includes(keyword) || s.name.toLowerCase().includes(keyword)
-      );
+    function closeFetchModal() {
+      document.getElementById('fetch-modal').classList.add('hidden');
+    }
 
-      const container = document.getElementById('stock-list');
-      if (filtered.length === 0) {
-        container.innerHTML = `<div class="bg-white p-8 rounded-xl text-center text-sm text-gray-500 shadow-sm">無符合條件之個股</div>`;
+    function clearSavedToken() {
+      localStorage.removeItem('gh_pat_token');
+      document.getElementById('gh-token-input').value = '';
+      alert('已清除儲存在手機上的 Token。');
+    }
+
+    // 呼叫 GitHub Actions API 觸發遠端抓取
+    async function triggerCloudUpdate() {
+      const targetDate = document.getElementById('target-date-input').value;
+      const token = document.getElementById('gh-token-input').value.trim();
+      const statusBox = document.getElementById('fetch-status');
+      const btn = document.getElementById('trigger-btn');
+
+      if (!targetDate) {
+        alert('請選擇要查詢的日期！');
+        return;
+      }
+      if (!token) {
+        alert('請輸入 GitHub Token 才能啟動雲端更新！');
         return;
       }
 
-      const priceColor = currentTab === 'low' ? 'text-red-700' : 'text-green-700';
-      const badgeColor = currentTab === 'low' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
+      localStorage.setItem('gh_pat_token', token);
+      btn.disabled = true;
+      btn.textContent = '發送指令中...';
+      statusBox.classList.remove('hidden');
+      statusBox.className = 'text-xs p-3 rounded-lg bg-blue-50 text-blue-800 font-medium';
+      statusBox.textContent = '正在連線至 GitHub 雲端啟動爬蟲...';
 
-      container.innerHTML = filtered.map(s => `
-        <div class="bg-white p-3.5 rounded-xl shadow-sm border border-gray-100">
-          <div class="flex justify-between items-center">
-            <div class="flex items-center gap-2">
-              <span class="text-xs px-2 py-0.5 rounded font-medium ${badgeColor}">${s.market}</span>
-              <span class="font-bold text-base">${s.code} ${s.name}</span>
-            </div>
-            <div class="text-right">
-              <span class="text-xs text-gray-400 mr-1">收盤</span>
-              <span class="font-extrabold text-lg ${priceColor}">${s.close.toFixed(2)}</span>
-            </div>
-          </div>
-          <div class="grid grid-cols-4 gap-2 mt-2.5 pt-2 border-t border-gray-100 text-xs text-gray-600">
-            <div>開盤 <span class="font-semibold text-gray-900">${s.open.toFixed(2)}</span></div>
-            <div>最高 <span class="font-semibold text-gray-900">${s.high.toFixed(2)}</span></div>
-            <div>最低 <span class="font-semibold text-gray-900">${s.low.toFixed(2)}</span></div>
-            <div class="text-right">量 <span class="font-semibold text-gray-900">${s.lots.toLocaleString()}</span>張</div>
-          </div>
-        </div>
-      `).join('');
-    }
+      try {
+        const apiUrl = `https://github.com{GITHUB_OWNER}/${GITHUB_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`;
+        const resp = await fetch(apiUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: { target_date: targetDate }
+          })
+        });
 
-    loadData();
-  </script>
-</body>
-</html>
+        if (resp.status === 204) {
+          statusBox.className = 'text-xs p-3 rounded-lg bg-green-50 text-green-800 font-medium';
+          statusBox.innerHTML = `✅ 雲端任務已成功啟動！<br>正在抓取 <b>${targetDate}</b> 資料（約需 40 秒），系統將在倒數後自動重新載入...`;
+          
+          let sec = 45;
+          const timer = setInterval(async () => {
+            sec--;
+            btn.textContent = `等待雲端更新 (${sec}s)`;
+            if (sec <= 0) {
+              clearInterval(timer);
+              btn.disabled = false;
+              btn.textContent = '開始雲端抓取';
+              closeFetchModal();
+              await loadHistoryList();
+await loadSpecificDate(targetDate);
+}
+}, 1000);
+} else {
+const errData = await resp.json().catch(() => ({}));
+throw new Error(errData.message || HTTP ${resp.status});
+}
+} catch (err) {
+statusBox.className = 'text-xs p-3 rounded-lg bg-red-50 text-red-700 font-medium';
+statusBox.textContent = ❌ 啟動失敗：${err.message}（請確認 Token 是否勾選 workflow 權限）;
+btn.disabled = false;
+btn.textContent = '開始雲端抓取';
+}
+}
+// 分享或下載 Excel
+async function shareOrDownloadExcel() {
+if (!appData.excel_file) {
+alert('尚未載入報表資料。');
+return;
+}
+const btn = document.getElementById('share-btn');
+const originalText = btn.innerHTML;
+btn.innerHTML = '準備中...';
+btn.disabled = true;
+try {
+const response = await fetch(${appData.excel_file}?t=${Date.now()});
+if (!response.ok) throw new Error('檔案讀取失敗');
+const blob = await response.blob();
+const file = new File([blob], appData.excel_file, {
+type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+});
+if (navigator.canShare && navigator.canShare({ files: [file] })) {
+await navigator.share({
+files: [file],
+title: 台股72日篩選結果 (${appData.base_date}),
+text: 台股 72 日高低篩選報表（基準日：${appData.base_date}）
+});
+} else {
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = appData.excel_file;
+document.body.appendChild(a);
+a.click();
+document.body.removeChild(a);
+URL.revokeObjectURL(url);
+}
+} catch (err) {
+if (err.name !== 'AbortError') {
+const a = document.createElement('a');
+a.href = appData.excel_file;
+a.download = appData.excel_file;
+a.click();
+}
+} finally {
+btn.innerHTML = originalText;
+btn.disabled = false;
+}
+}
+function switchTab(tab) {
+currentTab = tab;
+const btnLow = document.getElementById('tab-low');
+const btnHigh = document.getElementById('tab-high');
+const banner = document.getElementById('cond-banner');
+if (tab === 'low') {
+btnLow.className = 'py-2.5 rounded-lg font-bold text-sm transition bg-red-700 text-white shadow';
+btnHigh.className = 'py-2.5 rounded-lg font-bold text-sm transition text-gray-700';
+banner.textContent = '條件：收盤價 = 近72日最低收盤價，且當日最低價 = 收盤價';
+} else {
+btnHigh.className = 'py-2.5 rounded-lg font-bold text-sm transition bg-green-700 text-white shadow';
+btnLow.className = 'py-2.5 rounded-lg font-bold text-sm transition text-gray-700';
+banner.textContent = '條件：收盤價 = 近72日最高收盤價，且當日最高價 = 收盤價';
+}
+renderList();
+}
+function renderList() {
+const keyword = document.getElementById('search-input').value.trim().toLowerCase();
+const rawList = currentTab === 'low' ? appData.low_stocks : appData.high_stocks;
+const filtered = rawList.filter(s =>
+s.code.includes(keyword) || s.name.toLowerCase().includes(keyword)
+);
+const container = document.getElementById('stock-list');
+if (filtered.length === 0) {
+container.innerHTML = <div class="bg-white p-8 rounded-xl text-center text-sm text-gray-500 shadow-sm">無符合條件之個股</div>;
+return;
+}
+const priceColor = currentTab === 'low' ? 'text-red-700' : 'text-green-700';
+const badgeColor = currentTab === 'low' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
+container.innerHTML = filtered.map(s => <div class="bg-white p-3.5 rounded-xl shadow-sm border border-gray-100"> <div class="flex justify-between items-center"> <div class="flex items-center gap-2"> <span class="text-xs px-2 py-0.5 rounded font-medium ${badgeColor}">${s.market}</span> <span class="font-bold text-base">${s.code} ${s.name}</span> </div> <div class="text-right"> <span class="text-xs text-gray-400 mr-1">收盤</span> <span class="font-extrabold text-lg ${priceColor}">${s.close.toFixed(2)}</span> </div> </div> <div class="grid grid-cols-4 gap-2 mt-2.5 pt-2 border-t border-gray-100 text-xs text-gray-600"> <div>開盤 <span class="font-semibold text-gray-900">${s.open.toFixed(2)}</span></div> <div>最高 <span class="font-semibold text-gray-900">${s.high.toFixed(2)}</span></div> <div>最低 <span class="font-semibold text-gray-900">${s.low.toFixed(2)}</span></div> <div class="text-right">量 <span class="font-semibold text-gray-900">${s.lots.toLocaleString()}</span>張</div> </div> </div>).join('');
+}
+initApp();
