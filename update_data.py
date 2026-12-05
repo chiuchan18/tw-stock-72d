@@ -231,8 +231,6 @@ def filter_72d_stocks(all_df: pd.DataFrame, base_date_str: str) -> tuple[pd.Data
         .reset_index(drop=True)
     )
     return low_df, high_df
-
-
 def build_styled_sheet(ws, result_df, title_text, cond_desc, empty_msg, base_date_str, cache_hits, web_downloads, header_fill_hex):
     font_title = Font(name="PingFang TC", size=14, bold=True, color="1F2937")
     font_meta = Font(name="PingFang TC", size=10, bold=True, color="374151")
@@ -301,7 +299,18 @@ def build_styled_sheet(ws, result_df, title_text, cond_desc, empty_msg, base_dat
         for idx, row in result_df.iterrows():
             r = 5 + idx
             ws.row_dimensions[r].height = 23
-lots = int(round(int(row["成交量"]) / 1000.0))
+            lots = int(round(int(row["成交量"]) / 1000.0))
+            vals = [
+                base_date_str,
+                row["市場別"],
+                str(row["股號"]),
+                row["股名"],
+                float(row["開盤價"]),
+                float(row["最高價"]),
+                float(row["最低價"]),
+                float(row["收盤價"]),
+                lots,
+            ]
             for c_idx, val in enumerate(vals, start=1):
                 cell = ws.cell(row=r, column=c_idx, value=val)
                 cell.font = font_data
@@ -320,7 +329,10 @@ lots = int(round(int(row["成交量"]) / 1000.0))
                     cell.alignment = align_right
                     cell.number_format = "0.00"
 
-col_widths = {1: 13, 2: 9, 3: 9, 4: 13, 5: 10, 6: 10, 7: 10, 8: 10, 9: 13}
+    col_widths = {1: 13, 2: 9, 3: 9, 4: 13, 5: 10, 6: 10, 7: 10, 8: 10, 9: 13}
+    for col_idx, width in col_widths.items():
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
 for col_idx, width in col_widths.items():
 ws.column_dimensions[get_column_letter(col_idx)].width = width
 def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str: str, cache_hits: int, web_downloads: int):
