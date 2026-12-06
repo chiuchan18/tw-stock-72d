@@ -282,10 +282,10 @@ ws.merge_cells("H2:L2")
 ws["H2"] = now_str
 ws.row_dimensions[2].height = 22
 for col_idx in range(1, 13):
-c = ws.cell(row=2, column=col_idx)
-c.font = font_meta
-c.fill = fill_meta
-c.alignment = align_center
+    c = ws.cell(row=2, column=col_idx)
+    c.font = font_meta
+    c.fill = fill_meta
+    c.alignment = align_center
 ws.merge_cells("A3:L3")
 ws["A3"] = cond_desc
 ws["A3"].font = font_cond
