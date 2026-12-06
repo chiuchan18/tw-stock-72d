@@ -378,23 +378,24 @@ empty_msg="該基準日無符合「72日收盤新高 且 最高價=收盤價」�
 base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="15803D"
 )
 wb.save(excel_path)
-def df_to_records(df: pd.DataFrame) -> list[dict]:
-items = []
-for _, r in df.iterrows():
-items.append({
-"market": r["市場別"],
-"code": str(r["股號"]),
-"name": r["股名"],
-"open": round(float(r["開盤價"]), 2),
-"high": round(float(r["最高價"]), 2),
-"low": round(float(r["最低價"]), 2),
-"close": round(float(r["收盤價"]), 2),
-"lots": int(round(int(r["成交量"]) / 1000.0)),
-"d1": round(float(r["D1"]), 2),
-"d2": round(float(r["D2"]), 2),
-"d3": round(float(r["D3"]), 2),
-})
-return items
+    def df_to_records(df: pd.DataFrame) -> list[dict]:
+        items = []
+        for _, r in df.iterrows():
+            items.append({
+                "market": r["市場別"],
+                "code": str(r["股號"]),
+                "name": r["股名"],
+                "open": round(float(r["開盤價"]), 2),
+                "high": round(float(r["最高價"]), 2),
+                "low": round(float(r["最低價"]), 2),
+                "close": round(float(r["收盤價"]), 2),
+                "lots": int(round(int(r["成交量"]) / 1000.0)),
+                "d1": round(float(r["D1"]), 2),
+                "d2": round(float(r["D2"]), 2),
+                "d3": round(float(r["D3"]), 2),
+            })
+        return items
+
 payload = {
 "base_date": base_date_str,
 "updated_at": get_taiwan_now().strftime("%Y-%m-%d %H:%M:%S"),
