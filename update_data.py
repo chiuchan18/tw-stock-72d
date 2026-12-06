@@ -271,16 +271,16 @@ def build_styled_sheet(ws, result_df, title_text, cond_desc, empty_msg, base_dat
     ws.row_dimensions[1].height = 28
 
     now_str = get_taiwan_now().strftime("%Y-%m-%d %H:%M")
-ws["A2"] = "基準日："
-ws["B2"] = base_date_str
-ws["C2"] = "符合檔數："
-ws["D2"] = f"{len(result_df)} 檔"
-ws["E2"] = "資料來源："
-ws["F2"] = f"快取 {cache_hits}天 / 下載 {web_downloads}天"
-ws["G2"] = "更新時間："
-ws.merge_cells("H2:L2")
-ws["H2"] = now_str
-ws.row_dimensions[2].height = 22
+    ws["A2"] = "基準日："
+    ws["B2"] = base_date_str
+    ws["C2"] = "符合檔數："
+    ws["D2"] = f"{len(result_df)} 檔"
+    ws["E2"] = "資料來源："
+    ws["F2"] = f"快取 {cache_hits}天 / 下載 {web_downloads}天"
+    ws["G2"] = "更新時間："
+    ws.merge_cells("H2:L2")
+    ws["H2"] = now_str
+    ws.row_dimensions[2].height = 22
     for col_idx in range(1, 13):
         c = ws.cell(row=2, column=col_idx)
         c.font = font_meta
@@ -351,14 +351,26 @@ ws.row_dimensions[2].height = 22
     for col_idx, width in col_widths.items():
         ws.column_dimensions[get_column_letter(col_idx)].width = width
 
-ws=ws_low, result_df=low_df,
-title_text=f"台股「72日收盤新低 + 最低價=收盤價」篩選結果（{base_date_str}）",
-cond_desc="條件：基準日收盤價 = 近72個交易日最低收盤價，且當日最低價 = 收盤價｜範圍：上市/上櫃普通股",
-empty_msg="該基準日無符合「72日收盤新低 且 最低價=收盤價」之個股。",
-base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="B91C1C"
-)
-ws_high = wb.create_sheet(title=RESULT_HIGH_SHEET)
-build_styled_sheet(
+
+def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str: str, cache_hits: int, web_downloads: int):
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    excel_filename = f"篩選結果_{base_date_str}.xlsx"
+    excel_path = os.path.join(OUTPUT_DIR, excel_filename)
+
+    wb = openpyxl.Workbook()
+    ws_low = wb.active
+    ws_low.title = RESULT_LOW_SHEET
+    build_styled_sheet(
+        ws=ws_low, result_df=low_df,
+        title_text=f"台股「72日收盤新低 + 最低價=收盤價」篩選結果（{base_date_str}）",
+        cond_desc="條件：基準日收盤價 = 近72個交易日最低收盤價，且當日最低價 = 收盤價｜範圍：上市/上櫃普通股",
+        empty_msg="該基準日無符合「72日收盤新低 且 最低價=收盤價」之個股。",
+        base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="B91C1C"
+    )
+
+    ws_high = wb.create_sheet(title=RESULT_HIGH_SHEET)
+    build_styled_sheet(
+
 ws=ws_high, result_df=high_df,
 title_text=f"台股「72日收盤新高 + 最高價=收盤價」篩選結果（{base_date_str}）",
 cond_desc="條件：基準日收盤價 = 近72個交易日最高收盤價，且當日最高價 = 收盤價｜範圍：上市/上櫃普通股",
