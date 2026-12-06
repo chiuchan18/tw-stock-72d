@@ -296,3 +296,103 @@ initApp();
 </script>
 </body>
 </html>
+<!-- 1. Turnstile 容器：綁定成功、過期、錯誤三個關鍵事件 -->
+<div 
+  id="turnstile-widget"
+  class="cf-turnstile" 
+  data-sitekey="你的_SITE_KEY"
+  data-callback="onTurnstileSuccess"
+  data-expired-callback="onTurnstileExpired"
+  data-error-callback="onTurnstileError">
+</div>
+
+<!-- 2. 送出按鈕：預設 disabled -->
+<button id="submit-btn" disabled>開始雲端抓取</button>
+<p id="status-msg" class="text-sm text-red-500"></p>
+let turnstileToken = null;
+const submitBtn = document.getElementById('submit-btn');
+const statusMsg = document.getElementById('status-msg');
+
+// 驗證成功：儲存 Token 並解鎖按鈕
+function onTurnstileSuccess(token) {
+  turnstileToken = token;
+  statusMsg.textContent = '';
+  updateSubmitButtonState(); // 同時檢查是否已選好日期
+}
+
+// 驗證過期：清空 Token、鎖定按鈕並自動刷新驗證框
+function onTurnstileExpired() {
+  turnstileToken = null;
+  updateSubmitButtonState();
+  statusMsg.textContent = '安全驗證已逾時，正在為您重新載入驗證框...';
+  if (window.turnstile) {
+    window.turnstile.reset('#turnstile-widget');
+  }
+}
+
+// 驗證載入失敗（例如被 AdBlock 擋掉）
+function onTurnstileError() {
+  turnstileToken = null;
+  updateSubmitButtonState();
+  statusMsg.textContent = '安全驗證載入失敗，請檢查網路或嘗試關閉廣告阻擋器。';
+}
+
+// 統一控制按鈕狀態（需同時滿足：已選日期 + 已通過驗證）
+function updateSubmitButtonState() {
+  const hasDate = Boolean(document.getElementById('date-picker').value);
+  submitBtn.disabled = !(hasDate && turnstileToken);
+}
+
+// 點擊「開始雲端抓取」
+submitBtn.addEventListener('click', async () => {
+  if (!turnstileToken) return;
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = '啟動雲端抓取中...';
+
+  try {
+    const res = await fetch('你的後端_API_URL', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        date: document.getElementById('date-picker').value,
+        token: turnstileToken
+      })
+    });
+    const data = await res.json();
+    
+    if (!res.ok) throw new Error(data.message || '啟動或更新失敗');
+    // 處理成功邏輯...
+
+  } catch (err) {
+    statusMsg.textContent = err.message;
+  } finally {
+    // 【關鍵】無論成功或失敗，Token 都已消耗完畢，必須重置！
+    turnstileToken = null;
+    submitBtn.textContent = '開始雲端抓取';
+    if (window.turnstile) {
+      window.turnstile.reset('#turnstile-widget');
+    }
+    updateSubmitButtonState();
+  }
+});
+// 後端驗證範例 (Cloudflare Workers / Node.js)
+const verifyRes = await fetch('https://cloudflare.com', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    secret: env.TURNSTILE_SECRET_KEY,
+    response: token,
+  }),
+});
+const outcome = await verifyRes.json();
+
+if (!outcome.success) {
+  // 把 outcome['error-codes'] 回傳，你就能立刻知道是 timeout-or-duplicate 還是 invalid-input-secret
+  return new Response(JSON.stringify({ 
+    message: `安全驗證未通過 (${outcome['error-codes']?.join(', ')})` 
+  }), { status: 400 });
+}
+
+
+
