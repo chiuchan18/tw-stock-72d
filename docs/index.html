@@ -270,12 +270,14 @@ function copyStockCode(code, name) {
   const cleanCode = String(code || '').trim();
   if (!cleanCode) return;
 
+  // 1. 自動複製股號到剪貼簿
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(cleanCode).catch(() => fallbackCopy(cleanCode));
   } else {
     fallbackCopy(cleanCode);
   }
 
+  // 2. 顯示提示並自動呼叫 iPhone「開三竹」捷徑
   let toast = document.getElementById('copy-toast');
   if (!toast) {
     toast = document.createElement('div');
@@ -283,72 +285,12 @@ function copyStockCode(code, name) {
     toast.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900/95 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg z-50 pointer-events-none transition-opacity duration-200 whitespace-nowrap';
     document.body.appendChild(toast);
   }
-  toast.textContent = `已複製 ${cleanCode} ${name || ''}，可至三竹貼上`;
+  toast.textContent = `已複製 ${cleanCode}，正在開啟三竹股市...`;
   toast.style.opacity = '1';
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, 2200);
-}
 
-function fallbackCopy(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  try { document.execCommand('copy'); } catch (e) {}
-  document.body.removeChild(ta);
-}
-
-function renderList() {
-  const keyword = document.getElementById('search-input').value.trim().toLowerCase();
-  const rawList = currentTab === 'low' ? (appData.low_stocks || []) : (appData.high_stocks || []);
-  const filtered = rawList.filter(s => String(s.code || '').toLowerCase().includes(keyword) || String(s.name || '').toLowerCase().includes(keyword));
-  const container = document.getElementById('stock-list');
-  if (!filtered.length) {
-    container.innerHTML = '<div class="bg-white p-8 rounded-xl text-center text-sm text-gray-500 shadow-sm">無符合條件之個股</div>';
-    return;
-  }
-  const priceColor = currentTab === 'low' ? 'text-red-700' : 'text-green-700';
-  const badgeColor = currentTab === 'low' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
-  const fmtD = v => {
-    if (v === undefined || v === null || isNaN(v)) return '<span class="text-gray-400">--</span>';
-    const n = Number(v);
-    if (n > 0) return `<span class="text-red-600 font-bold">+${n.toFixed(2)}</span>`;
-    if (n < 0) return `<span class="text-green-600 font-bold">${n.toFixed(2)}</span>`;
-    return `<span class="text-gray-800 font-bold">0.00</span>`;
-  };
-
-  container.innerHTML = filtered.map(s => {
-    const fmt = v => Number(v || 0).toFixed(2);
-    const codeStr = escapeHTML(s.code);
-    const nameStr = escapeHTML(s.name);
-    const marketStr = escapeHTML(s.market);
-    return `<div class="bg-white p-3.5 rounded-xl shadow-sm border border-gray-100">
-      <div class="flex justify-between items-center">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-xs px-2 py-0.5 rounded font-medium ${badgeColor}">${marketStr}</span>
-          <button type="button" onclick="copyStockCode('${codeStr}', '${nameStr}')" class="font-bold text-base truncate text-blue-700 active:text-blue-900 flex items-center gap-1 text-left" title="點擊複製股號">
-            <span>${codeStr} ${nameStr}</span>
-            <span class="text-[11px] font-normal px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 border border-blue-200">複製</span>
-          </button>
-        </div>
-        <div class="text-right shrink-0"><span class="text-xs text-gray-400 mr-1">收盤</span><span class="font-extrabold text-lg ${priceColor}">${fmt(s.close)}</span></div>
-      </div>
-      <div class="grid grid-cols-4 gap-2 mt-2.5 pt-2 border-t border-gray-100 text-xs text-gray-600">
-        <div>開盤 <span class="font-semibold text-gray-900">${fmt(s.open)}</span></div>
-        <div>最高 <span class="font-semibold text-gray-900">${fmt(s.high)}</span></div>
-        <div>最低 <span class="font-semibold text-gray-900">${fmt(s.low)}</span></div>
-        <div class="text-right">量 <span class="font-semibold text-gray-900">${Number(s.lots || 0).toLocaleString()}</span>張</div>
-      </div>
-      <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-dashed border-gray-200 bg-gray-50 px-2.5 py-1.5 rounded-lg text-xs text-gray-600">
-        <div>D1 <span class="ml-0.5">${fmtD(s.d1)}</span></div>
-        <div class="text-center">D2 <span class="ml-0.5">${fmtD(s.d2)}</span></div>
-        <div class="text-right">D3 <span class="ml-0.5">${fmtD(s.d3)}</span></div>
-      </div>
-    </div>`;
-  }).join('');
+  setTimeout(() => {
+    window.location.href = `shortcuts://run-shortcut?name=${encodeURIComponent('開三竹')}`;
+  }, 150);
 }
 
 
