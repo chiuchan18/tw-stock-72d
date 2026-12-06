@@ -370,14 +370,14 @@ def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str
 
     ws_high = wb.create_sheet(title=RESULT_HIGH_SHEET)
     build_styled_sheet(
+        ws=ws_high, result_df=high_df,
+        title_text=f"台股「72日收盤新高 + 最高價=收盤價」篩選結果（{base_date_str}）",
+        cond_desc="條件：基準日收盤價 = 近72個交易日最高收盤價，且當日最高價 = 收盤價｜範圍：上市/上櫃普通股",
+        empty_msg="該基準日無符合「72日收盤新高 且 最高價=收盤價」之個股。",
+        base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="15803D"
+    )
+    wb.save(excel_path)
 
-ws=ws_high, result_df=high_df,
-title_text=f"台股「72日收盤新高 + 最高價=收盤價」篩選結果（{base_date_str}）",
-cond_desc="條件：基準日收盤價 = 近72個交易日最高收盤價，且當日最高價 = 收盤價｜範圍：上市/上櫃普通股",
-empty_msg="該基準日無符合「72日收盤新高 且 最高價=收盤價」之個股。",
-base_date_str=base_date_str, cache_hits=cache_hits, web_downloads=web_downloads, header_fill_hex="15803D"
-)
-wb.save(excel_path)
     def df_to_records(df: pd.DataFrame) -> list[dict]:
         items = []
         for _, r in df.iterrows():
@@ -396,63 +396,78 @@ wb.save(excel_path)
             })
         return items
 
-payload = {
-"base_date": base_date_str,
-"updated_at": get_taiwan_now().strftime("%Y-%m-%d %H:%M:%S"),
-"excel_file": excel_filename,
-"low_stocks": df_to_records(low_df),
-"high_stocks": df_to_records(high_df),
-}
-date_json_path = os.path.join(OUTPUT_DIR, f"{base_date_str}.json")
-with open(date_json_path, "w", encoding="utf-8") as f:
-json.dump(payload, f, ensure_ascii=False, indent=2)
-history_dates = []
-for fname in os.listdir(OUTPUT_DIR):
-if len(fname) == 15 and fname.endswith(".json") and fname[:4].isdigit():
-history_dates.append(fname[:10])
-history_dates = sorted(list(set(history_dates)), reverse=True)
-history_path = os.path.join(OUTPUT_DIR, "history.json")
-with open(history_path, "w", encoding="utf-8") as f:
-json.dump({"dates": history_dates}, f, ensure_ascii=False, indent=2)
-if not history_dates or base_date_str == history_dates[0]:
-latest_path = os.path.join(OUTPUT_DIR, "latest.json")
-with open(latest_path, "w", encoding="utf-8") as f:
-json.dump(payload, f, ensure_ascii=False, indent=2)
+    payload = {
+        "base_date": base_date_str,
+        "updated_at": get_taiwan_now().strftime("%Y-%m-%d %H:%M:%S"),
+        "excel_file": excel_filename,
+        "low_stocks": df_to_records(low_df),
+        "high_stocks": df_to_records(high_df),
+    }
+
+    date_json_path = os.path.join(OUTPUT_DIR, f"{base_date_str}.json")
+    with open(date_json_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+
+    history_dates = []
+    for fname in os.listdir(OUTPUT_DIR):
+        if len(fname) == 15 and fname.endswith(".json") and fname[:4].isdigit():
+            history_dates.append(fname[:10])
+    history_dates = sorted(list(set(history_dates)), reverse=True)
+
+    history_path = os.path.join(OUTPUT_DIR, "history.json")
+    with open(history_path, "w", encoding="utf-8") as f:
+        json.dump({"dates": history_dates}, f, ensure_ascii=False, indent=2)
+
+    if not history_dates or base_date_str == history_dates[0]:
+        latest_path = os.path.join(OUTPUT_DIR, "latest.json")
+        with open(latest_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+
+
 def main() -> None:
-"""下載股價、以指定日期之前最近交易日為基準，篩選並輸出網站與 Excel 資料。"""
-requested_dt = resolve_target_date()
-requested_str = requested_dt.strftime("%Y-%m-%d")
-print(f"指定查詢日期：{requested_str}")
-all_df, cache_hits, web_downloads = collect_72_trading_days(requested_dt)
-if all_df.empty:
-raise RuntimeError("沒有取得任何股票日線資料；請檢查 Yahoo Finance 連線或稍後重試。")
-available_dates = sorted(
-all_df.loc[all_df["日期"] <= requested_str, "日期"].dropna().unique().tolist(),
-reverse=True,
-)
-if not available_dates:
-raise RuntimeError(f"指定日期 {requested_str} 以前沒有可用的交易日資料。")
-if len(available_dates) < REQUIRED_TRADING_DAYS:
-raise RuntimeError(
-f"目前只取得 {len(available_dates)} 個交易日，未達要求的 {REQUIRED_TRADING_DAYS} 個交易日；"
-"為避免用不足 72 日的資料產生錯誤結果，本次不輸出報表。"
-)
-base_date_str = available_dates[0]
-selected_dates = set(available_dates[:REQUIRED_TRADING_DAYS])
-selected_df = all_df[all_df["日期"].isin(selected_dates)].copy()
-print(f"實際基準交易日：{base_date_str}")
-print(f"採用交易日數：{len(selected_dates)}")
-print(f"日線資料筆數：{len(selected_df)}")
-low_df, high_df = filter_72d_stocks(selected_df, base_date_str)
-export_web_assets(
-low_df=low_df,
-high_df=high_df,
-base_date_str=base_date_str,
-cache_hits=cache_hits,
-web_downloads=web_downloads,
-)
-print(f"72 日新低符合檔數：{len(low_df)}")
-print(f"72 日新高符合檔數：{len(high_df)}")
-print(f"網站資料與 Excel 已輸出至：{OUTPUT_DIR}")
-if name == "main":
-main()
+    """下載股價、以指定日期之前最近交易日為基準，篩選並輸出網站與 Excel 資料。"""
+    requested_dt = resolve_target_date()
+    requested_str = requested_dt.strftime("%Y-%m-%d")
+    print(f"指定查詢日期：{requested_str}")
+
+    all_df, cache_hits, web_downloads = collect_72_trading_days(requested_dt)
+    if all_df.empty:
+        raise RuntimeError("沒有取得任何股票日線資料；請檢查 Yahoo Finance 連線或稍後重試。")
+
+    available_dates = sorted(
+        all_df.loc[all_df["日期"] <= requested_str, "日期"].dropna().unique().tolist(),
+        reverse=True,
+    )
+    if not available_dates:
+        raise RuntimeError(f"指定日期 {requested_str} 以前沒有可用的交易日資料。")
+    if len(available_dates) < REQUIRED_TRADING_DAYS:
+        raise RuntimeError(
+            f"目前只取得 {len(available_dates)} 個交易日，未達要求的 {REQUIRED_TRADING_DAYS} 個交易日；"
+            "為避免用不足 72 日的資料產生錯誤結果，本次不輸出報表。"
+        )
+
+    base_date_str = available_dates[0]
+    selected_dates = set(available_dates[:REQUIRED_TRADING_DAYS])
+    selected_df = all_df[all_df["日期"].isin(selected_dates)].copy()
+
+    print(f"實際基準交易日：{base_date_str}")
+    print(f"採用交易日數：{len(selected_dates)}")
+    print(f"日線資料筆數：{len(selected_df)}")
+
+    low_df, high_df = filter_72d_stocks(selected_df, base_date_str)
+    export_web_assets(
+        low_df=low_df,
+        high_df=high_df,
+        base_date_str=base_date_str,
+        cache_hits=cache_hits,
+        web_downloads=web_downloads,
+    )
+
+    print(f"72 日新低符合檔數：{len(low_df)}")
+    print(f"72 日新高符合檔數：{len(high_df)}")
+    print(f"網站資料與 Excel 已輸出至：{OUTPUT_DIR}")
+
+
+if __name__ == "__main__":
+    main()
+
