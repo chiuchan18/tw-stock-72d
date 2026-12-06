@@ -207,24 +207,33 @@ async function triggerCloudUpdate() {
     btn.textContent = '等待雲端更新...';
     showFetchStatus('雲端任務已啟動，正在等待 Python 完成下載、篩選及報表更新...');
     await waitForWorkflowRun(accepted.started_at, accepted.workflow_run_id);
-        showFetchStatus('雲端資料已產出，正在同步網頁快取...', 'success');
-    await new Promise(r => setTimeout(r, 3500));
+            showFetchStatus('雲端資料已產出，正在等待 GitHub Pages 同步發布（約 15~30 秒）...', 'success');
+
+    // 每 3 秒檢查一次 history.json，最多等 45 秒，直到目標日期真正出現在網站上
+    let allDates = [];
+    for (let i = 0; i < 15; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const hist = await fetchJson(`./history.json?t=${Date.now()}`);
+      allDates = Array.isArray(hist.dates) ? hist.dates : [];
+      if (allDates.includes(targetDate)) break;
+    }
 
     await loadHistoryList();
-    const hist = await fetchJson(`./history.json?t=${Date.now()}`);
-    const dates = (hist.dates || []).filter(d => d <= targetDate).sort().reverse();
-    const actualDate = dates.length ? dates[0] : 'latest';
-    await loadSpecificDate(actualDate);
 
-    if (actualDate !== 'latest' && actualDate !== targetDate) {
+    if (allDates.includes(targetDate)) {
+      await loadSpecificDate(targetDate);
+      showFetchStatus(`✅ 雲端更新完成！已載入 ${targetDate} 資料。`, 'success');
+      setTimeout(() => closeFetchModal(), 1200);
+    } else {
+      const fallback = allDates.filter(d => d <= targetDate).sort().reverse()[0] || 'latest';
+      await loadSpecificDate(fallback);
       showFetchStatus(
-        `✅ 抓取完成！\n因 ${targetDate} 無台股交易資料（休市日或資料源缺漏），已自動對齊至最近交易日：${actualDate}。`,
+        `✅ 完成！因 ${targetDate} 為休市日或尚未公布盤後資料，已自動為您顯示最近交易日：${fallback}。`,
         'success'
       );
       setTimeout(() => closeFetchModal(), 3200);
-    } else {
-      showFetchStatus(`✅ 雲端更新完成！已載入 ${actualDate} 資料。`, 'success');
-      setTimeout(() => closeFetchModal(), 1200);
+    }
+
     }
 
   } catch (err) {
