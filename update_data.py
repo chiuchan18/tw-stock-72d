@@ -281,78 +281,76 @@ ws["G2"] = "更新時間："
 ws.merge_cells("H2:L2")
 ws["H2"] = now_str
 ws.row_dimensions[2].height = 22
-for col_idx in range(1, 13):
-    c = ws.cell(row=2, column=col_idx)
-    c.font = font_meta
-    c.fill = fill_meta
-    c.alignment = align_center
-ws.merge_cells("A3:L3")
-ws["A3"] = cond_desc
-ws["A3"].font = font_cond
-ws["A3"].alignment = align_left
-ws.row_dimensions[3].height = 20
-headers = ["基準日", "市場別", "股號", "股名", "開盤價", "最高價", "最低價", "收盤價", "成交量(張)", "D1", "D2", "D3"]
-ws.row_dimensions[4].height = 26
-for col_idx, text in enumerate(headers, start=1):
-cell = ws.cell(row=4, column=col_idx, value=text)
-cell.font = font_header
-cell.fill = fill_header
-cell.alignment = align_center
-cell.border = border_cell
-ws.freeze_panes = "A5"
-if result_df.empty:
-ws.merge_cells("A5:L5")
-ws["A5"] = empty_msg
-ws["A5"].font = font_data
-ws["A5"].alignment = align_center
-ws.row_dimensions[5].height = 26
-else:
-for idx, row in result_df.iterrows():
-r = 5 + idx
-ws.row_dimensions[r].height = 23
-lots = int(round(int(row["成交量"]) / 1000.0))
-vals = [
-base_date_str,
-row["市場別"],
-str(row["股號"]),
-row["股名"],
-float(row["開盤價"]),
-float(row["最高價"]),
-float(row["最低價"]),
-float(row["收盤價"]),
-lots,
-float(row["D1"]),
-float(row["D2"]),
-float(row["D3"]),
-]
-for c_idx, val in enumerate(vals, start=1):
-cell = ws.cell(row=r, column=c_idx, value=val)
-cell.font = font_data
-cell.border = border_cell
-if idx % 2 == 1:
-cell.fill = fill_zebra
-if c_idx in (1, 2, 3):
-cell.alignment = align_center
-cell.number_format = "@"
-elif c_idx == 4:
-cell.alignment = align_left
-elif c_idx == 9:
-cell.alignment = align_right
-cell.number_format = "#,##0"
-else:
-cell.alignment = align_right
-cell.number_format = "0.00"
-col_widths = {1: 13, 2: 9, 3: 9, 4: 13, 5: 10, 6: 10, 7: 10, 8: 10, 9: 13, 10: 10, 11: 10, 12: 10}
-for col_idx, width in col_widths.items():
-ws.column_dimensions[get_column_letter(col_idx)].width = width
-def export_web_assets(low_df: pd.DataFrame, high_df: pd.DataFrame, base_date_str: str, cache_hits: int, web_downloads: int):
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-excel_filename = f"篩選結果_{base_date_str}.xlsx"
-excel_path = os.path.join(OUTPUT_DIR, excel_filename)
-wb = openpyxl.Workbook()
-ws_low = wb.active
-ws_low.title = RESULT_LOW_SHEET
-build_styled_sheet(
+    for col_idx in range(1, 13):
+        c = ws.cell(row=2, column=col_idx)
+        c.font = font_meta
+        c.fill = fill_meta
+        c.alignment = align_center
+
+    ws.merge_cells("A3:L3")
+    ws["A3"] = cond_desc
+    ws["A3"].font = font_cond
+    ws["A3"].alignment = align_left
+    ws.row_dimensions[3].height = 20
+
+    headers = ["基準日", "市場別", "股號", "股名", "開盤價", "最高價", "最低價", "收盤價", "成交量(張)", "D1", "D2", "D3"]
+    ws.row_dimensions[4].height = 26
+    for col_idx, text in enumerate(headers, start=1):
+        cell = ws.cell(row=4, column=col_idx, value=text)
+        cell.font = font_header
+        cell.fill = fill_header
+        cell.alignment = align_center
+        cell.border = border_cell
+
+    ws.freeze_panes = "A5"
+
+    if result_df.empty:
+        ws.merge_cells("A5:L5")
+        ws["A5"] = empty_msg
+        ws["A5"].font = font_data
+        ws["A5"].alignment = align_center
+        ws.row_dimensions[5].height = 26
+    else:
+        for idx, row in result_df.iterrows():
+            r = 5 + idx
+            ws.row_dimensions[r].height = 23
+            lots = int(round(int(row["成交量"]) / 1000.0))
+            vals = [
+                base_date_str,
+                row["市場別"],
+                str(row["股號"]),
+                row["股名"],
+                float(row["開盤價"]),
+                float(row["最高價"]),
+                float(row["最低價"]),
+                float(row["收盤價"]),
+                lots,
+                float(row["D1"]),
+                float(row["D2"]),
+                float(row["D3"]),
+            ]
+            for c_idx, val in enumerate(vals, start=1):
+                cell = ws.cell(row=r, column=c_idx, value=val)
+                cell.font = font_data
+                cell.border = border_cell
+                if idx % 2 == 1:
+                    cell.fill = fill_zebra
+                if c_idx in (1, 2, 3):
+                    cell.alignment = align_center
+                    cell.number_format = "@"
+                elif c_idx == 4:
+                    cell.alignment = align_left
+                elif c_idx == 9:
+                    cell.alignment = align_right
+                    cell.number_format = "#,##0"
+                else:
+                    cell.alignment = align_right
+                    cell.number_format = "0.00"
+
+    col_widths = {1: 13, 2: 9, 3: 9, 4: 13, 5: 10, 6: 10, 7: 10, 8: 10, 9: 13, 10: 10, 11: 10, 12: 10}
+    for col_idx, width in col_widths.items():
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
 ws=ws_low, result_df=low_df,
 title_text=f"台股「72日收盤新低 + 最低價=收盤價」篩選結果（{base_date_str}）",
 cond_desc="條件：基準日收盤價 = 近72個交易日最低收盤價，且當日最低價 = 收盤價｜範圍：上市/上櫃普通股",
