@@ -266,6 +266,23 @@ function switchTab(tab) {
   renderList();
 }
 
+function openMitakeStock(code, market) {
+  const cleanCode = String(code || '').trim();
+  if (!cleanCode) return;
+  const suffix = market === '上櫃' ? '.TWO' : '.TW';
+  const fallbackUrl = `https://yahoo.com{encodeURIComponent(cleanCode)}${suffix}`;
+  const appUrl = `mitake://stock?id=${encodeURIComponent(cleanCode)}`;
+
+  const start = Date.now();
+  window.location.href = appUrl;
+
+  setTimeout(() => {
+    if (!document.hidden && Date.now() - start < 1500) {
+      window.open(fallbackUrl, '_blank', 'noopener');
+    }
+  }, 800);
+}
+
 function renderList() {
   const keyword = document.getElementById('search-input').value.trim().toLowerCase();
   const rawList = currentTab === 'low' ? (appData.low_stocks || []) : (appData.high_stocks || []);
@@ -287,9 +304,16 @@ function renderList() {
 
   container.innerHTML = filtered.map(s => {
     const fmt = v => Number(v || 0).toFixed(2);
+    const codeStr = escapeHTML(s.code);
+    const marketStr = escapeHTML(s.market);
     return `<div class="bg-white p-3.5 rounded-xl shadow-sm border border-gray-100">
       <div class="flex justify-between items-center">
-        <div class="flex items-center gap-2 min-w-0"><span class="text-xs px-2 py-0.5 rounded font-medium ${badgeColor}">${escapeHTML(s.market)}</span><span class="font-bold text-base truncate">${escapeHTML(s.code)} ${escapeHTML(s.name)}</span></div>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xs px-2 py-0.5 rounded font-medium ${badgeColor}">${marketStr}</span>
+          <button type="button" onclick="openMitakeStock('${codeStr}', '${marketStr}')" class="font-bold text-base truncate text-blue-700 hover:text-blue-500 underline decoration-blue-300 underline-offset-4 text-left" title="開啟三竹股市 App">
+            ${codeStr} ${escapeHTML(s.name)}
+          </button>
+        </div>
         <div class="text-right shrink-0"><span class="text-xs text-gray-400 mr-1">收盤</span><span class="font-extrabold text-lg ${priceColor}">${fmt(s.close)}</span></div>
       </div>
       <div class="grid grid-cols-4 gap-2 mt-2.5 pt-2 border-t border-gray-100 text-xs text-gray-600">
@@ -306,6 +330,7 @@ function renderList() {
     </div>`;
   }).join('');
 }
+
 
 initApp();
 </script>
